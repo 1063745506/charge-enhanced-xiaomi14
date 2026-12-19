@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.4 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.5 — 引擎级温控 + ccc 档位守护 (小米14/houji)
 #
 # 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
 #   1. 温度每轮实时读取(电池/充电口/quiet_therm 三源取最大), 不冻结在开机值
@@ -163,7 +163,7 @@ flushstat() {
 trap 'flushstat; restore_sys; log "daemon exited, 已交还系统默认"; exit 0' INT TERM HUP QUIT
 restore_sys
 rm -f $SESSCUR
-log "enhanced v3.4 started pid=$$"
+log "enhanced v3.5 started pid=$$"
 kill_chargesa
 
 LAST=INIT
