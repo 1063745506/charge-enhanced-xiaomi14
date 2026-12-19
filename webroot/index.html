@@ -553,17 +553,17 @@
       'if [ -f $M/disable ]; then echo DIS=1; else echo DIS=0; fi',
       'echo HB=$(stat -c %Y $M/data/heartbeat 2>/dev/null)',
       'set -- $(date +"%s %Y%m%d")','echo NOW=$1','D=$2',
-      'HL=; while read -r l; do HL=$l; done < $M/data/history.log 2>/dev/null',
+      'HL=$(tail -1 $M/data/history.log 2>/dev/null)',
       'IFS="|"; set -- $HL; IFS=" "; echo HSTATE=$5; echo HLIM=$6; echo HPWR=$3',
       'awk \'/NORMAL-SIC-BAT/{l=$0} END{if(l==""){print "ESIC=";print "EVT=";print "EQT=";print "ECT=";exit} x=l;sub(/.*sic_output /,"",x);sub(/\\].*/,"",x);print "ESIC="x; x=l;sub(/.*VIRTUAL-SENSOR0 /,"",x);sub(/\\].*/,"",x);print "EVT="x; x=l;sub(/.*quiet_therm /,"",x);sub(/\\].*/,"",x);print "EQT="x; x=l;sub(/.*charger_therm0 /,"",x);sub(/\\].*/,"",x);print "ECT="x}\' /data/vendor/thermal/thermal.dump',
       'echo @STATS@','echo DAY=$D',
-      'while read -r l; do echo "$l"; done < $M/data/stats.$D 2>/dev/null',
+      'cat $M/data/stats.$D 2>/dev/null',
       'echo @TOTAL@',
-      'while read -r l; do echo "$l"; done < $M/data/stats 2>/dev/null',
+      'cat $M/data/stats 2>/dev/null',
       'echo @LOG@',
-      'while read -r l; do case "$l" in *"state:"*) echo "$l";; esac; done < $M/data/log 2>/dev/null',
+      'grep "state:" $M/data/log 2>/dev/null',
       'echo @SESS@',
-      'while read -r l; do echo "$l"; done < $M/data/sessions.log 2>/dev/null',
+      'cat $M/data/sessions.log 2>/dev/null',
       'true'
     ].join(';');
     return exec(cmd).then(function(r){
