@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.0 卸载: 完整还原
+# 充电增强 v3.5 卸载: 完整还原
 M=/data/adb/modules/charge-enhanced
 VEND=/data/vendor/thermal/config
 
