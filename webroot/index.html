@@ -296,10 +296,10 @@
           <div class="rc"><b><span id="socBig">--</span><span class="pct">%</span></b><em>电量</em></div>
         </div>
         <div class="kcol">
-          <div class="kv"><span>实时功率</span><b class="amber"><span id="pwr">--</span><small>W</small></b></div>
+          <div class="kv"><span id="pwrLabel">实时功率</span><b class="amber"><span id="pwr">--</span><small>W</small></b></div>
           <div class="kv"><span>电池温度</span><b class="green"><span id="temp">--</span><small>℃</small></b></div>
           <div class="kv"><span>本次峰值</span><b><span id="pPeak">--</span><small>W</small></b></div>
-          <div class="kv"><span>充电口输入</span><b class="blue"><span id="curA">--</span><small>A</small></b></div>
+          <div class="kv"><span id="curLabel">充电口输入</span><b class="blue"><span id="curA">--</span><small>A</small></b></div>
         </div>
       </div>
       <div class="tprog">
@@ -621,7 +621,8 @@
   function stateInfo(){
     var now=+S.NOW||0;
     var dead=(S.DAEMON==='0');
-    var hbMax=Math.max(15,((CFG.LOOP_IDLE||10)*3)+5);
+    // 休眠时 Android 会拉长 sleep(Doze), 心跳间隔可能远超轮询值; 阈值放宽到 2 分钟避免误报
+    var hbMax=Math.max(120,((CFG.LOOP_IDLE||10)*6)+20);
     var hbAge=S.HB?Math.max(0,now-(+S.HB)):-1;
     var dis=(S.DIS==='1');
     var stale=!dead&&!dis&&(hbAge<0||hbAge>hbMax);
@@ -642,6 +643,11 @@
     if(st==='taper') return {name:'涓流保养',desc:'电量超过 '+(CFG.SOC_TAPER||90)+'%，转小电流慢充保护电池',color:'var(--blue)',dot:'green',eta:'高电量缓冲'};
     if(st==='warm') return {name:'中速充电',desc:'机身略有发热，自动放缓了一点',color:'var(--blue)',dot:'green',eta:'中速充电'};
     if(st==='cool') return {name:'全力快充',desc:'温度安全，正在火力全开',color:'var(--green)',dot:'green',eta:'全力快充'};
+    // 充电中但还没写入新状态(刚插线, history 仍是 idle), 按温度给个合理显示, 不能说"待命"
+    if(chg){
+      if(t>=(CFG.LEX_T||55)) return {name:'过热保护',desc:'电池温度偏高，正在强限流降温',color:'var(--red)',dot:'red',eta:'过热保护'};
+      return {name:'充电中',desc:'守护已接管，正在按温度自动调速',color:'var(--green)',dot:'green',eta:'充电中'};
+    }
     return {name:'待命',desc:'等待充电',color:'var(--sub)',dot:'off',eta:'待命'};
   }
   function renderHero(){
@@ -667,12 +673,15 @@
     $('socBig').textContent=(S.SOC!=null&&S.SOC!=='')?S.SOC:'--';
     var circ=364.4;
     $('ringArc').style.strokeDasharray=((soc/100)*circ).toFixed(1)+' '+circ;
-    $('pwr').textContent=(chg||p>0)?(p>0?Math.round(p):0):'--';
+    // 未充电时功率是耗电, 不能显示成充电功率; 充电口电流此时更不能用耗电反推(会显示假的 0.2A)
+    $('pwrLabel').textContent=chg?'实时功率':'当前耗电';
+    $('pwr').textContent=chg?(p>0?Math.round(p):0):(p>0?Math.round(p):0);
     $('temp').textContent=(S.TEMP!=null&&S.TEMP!=='')?S.TEMP:'--';
     var pk=0, scur=String(S.SESS_CUR||'');
     if(chg&&scur){ var sp=scur.split('|'); pk=+(sp[3]||0); }
     $('pPeak').textContent=pk>0?Math.round(pk):'--';
-    $('curA').textContent=busA>0?busA.toFixed(1):'--';
+    $('curLabel').textContent=chg?'充电口输入':'—';
+    $('curA').textContent=chg&&busA>0?busA.toFixed(1):'--';
 
     var lex=CFG.LEX_T||55;
     var t=+S.TEMP||0;
@@ -719,7 +728,8 @@
     if($('presetDesc')) $('presetDesc').textContent=descMap[pk]||descMap[0];
   }
 
-  function cfgFlag(k){ if(CFG[k]!=null) return +CFG[k]; return (k==='NOTIFY_TAPER'||k==='NOTIFY_FULL')?1:0; }
+  // 缺省值必须与 enhanced.sh 每轮重读的兜底一致(SPORT_MODE/NOTIFY/NOTIFY_TAPER/NOTIFY_FULL 默认都是 1)
+  function cfgFlag(k){ if(CFG[k]!=null) return +CFG[k]; return (k==='SPORT_MODE'||k==='NOTIFY'||k==='NOTIFY_TAPER'||k==='NOTIFY_FULL')?1:0; }
   function updateSettingsDom(){
     $('sumTemp').textContent=(CFG.L1_T!=null&&CFG.LEX_T!=null)?(CFG.L1_T+'–'+CFG.LEX_T+'℃'):'—';
     $('sumCur').textContent=(CFG.C1!=null&&CFG.CEXT!=null)?(aTxt('C1')+'→'+aTxt('CEXT')+'A'):'—';
@@ -728,7 +738,7 @@
     if($('sportDesc')) $('sportDesc').textContent='温度 ≤ '+(CFG.L2_T!=null?CFG.L2_T:'—')+'℃ 时自动开启';
     var sp=$('swSport'), nf=$('swNotify'), tp=$('swTaperNotify'), fl=$('swFullNotify');
     function setSw(el,on){ if(!el) return; el.classList.toggle('on',on); el.setAttribute('aria-checked',on?'true':'false'); var rw=el.closest?el.closest('.togrow'):null; if(rw) rw.setAttribute('aria-checked',on?'true':'false'); }
-    setSw(sp,CFG.SPORT_MODE===1); setSw(nf,CFG.NOTIFY===1);
+    setSw(sp,cfgFlag('SPORT_MODE')===1); setSw(nf,cfgFlag('NOTIFY')===1);
     setSw(tp,cfgFlag('NOTIFY_TAPER')===1); setSw(fl,cfgFlag('NOTIFY_FULL')===1);
     if(!UI.dragging){
       var v=CFG.SOC_TAPER==null?0:Math.max(0,Math.min(100,+CFG.SOC_TAPER));
@@ -773,7 +783,7 @@
     } else { $('bCur').textContent='--'; $('bCur').style.color=''; }
     var vmax=+S.BVMAX||0;
     $('bVmax').textContent=vmax>0?(vmax/1e6).toFixed(2)+' V':'--';
-    var rtMap={SDP:'电脑 USB',CDP:'充电 USB',DCP:'普通充电头',PD:'PD 快充',QC:'QC 快充',Wireless:'无线充电'};
+    var rtMap={SDP:'电脑 USB',CDP:'充电 USB',DCP:'普通充电头',PD:'PD 快充',QC:'QC 快充',Wireless:'无线充电',Unknown:'未识别'};
     $('bType').textContent=rtMap[S.RTYPE]||S.RTYPE||'—';
     var ret=(full&&design)?(full/design*100).toFixed(1)+'%':'--';
     $('bNote').textContent='容量保持率 '+ret+'（满电估算/设计）· SOH '+(S.SOH!=null?S.SOH+'%':'--')+' · 健康状态 '+(S.BHEALTH||'--')+' · 设计容量 '+((design?Math.round(design/1000)+' mAh':'--'))+'（固定）';
@@ -787,8 +797,9 @@
     $('eS0').textContent=tStr(S.EVT);
     $('eQt').textContent=tStr(S.EQT);
     $('eCt').textContent=tStr(S.ECT);
-    var rtMap={SDP:'电脑 USB',CDP:'充电 USB',DCP:'普通充电头',PD:'PD 快充',QC:'QC 快充',Wireless:'无线充电'};
+    var rtMap={SDP:'电脑 USB',CDP:'充电 USB',DCP:'普通充电头',PD:'PD 快充',QC:'QC 快充',Wireless:'无线充电',Unknown:'未识别'};
     var proto=rtMap[S.RTYPE]||S.RTYPE||'--';
+    if(S.CHG!=='Charging'&&S.CHG!=='Full') proto='未插充电器';
     var neg=(((+S.QC>0)||S.PD==='1')?'快充已协商':((S.QC==='0'&&S.PD!=='1')?'未触发快充':''));
     $('iProto').textContent=proto+(neg?' · '+neg:'');
     var cccTxt=(S.CCC!=null&&S.CCC!=='')?((+S.CCC/1e6).toFixed(2)+' A'):'--';
@@ -800,7 +811,7 @@
     if(S.DIS==='1'){ dm.textContent='已停用'; dm.style.color='var(--sub)'; }
     else if(S.DAEMON==='0'){ dm.textContent='未运行'; dm.style.color='var(--red)'; }
     else if(S.DAEMON&&+S.DAEMON>0){
-      if(hbAge>Math.max(15,((CFG.LOOP_IDLE||10)*3)+5)){ dm.textContent='运行中 · 心跳超时'; dm.style.color='var(--red)'; }
+      if(hbAge>Math.max(120,((CFG.LOOP_IDLE||10)*6)+20)){ dm.textContent='运行中 · 心跳超时'; dm.style.color='var(--red)'; }
       else { dm.textContent='运行中 · 心跳 '+hbAge+' 秒前'; dm.style.color='var(--green)'; }
     } else { dm.textContent='--'; dm.style.color='var(--sub)'; }
   }
