@@ -367,7 +367,7 @@
     </div>
     <div class="card">
       <div class="chead"><b>怎么看这张图</b></div>
-      <div class="hint">横轴已按真实时间等比例排列（充电约 9 秒一点、待机约 60 秒一点，拔线空档不会被压缩）。功率按屏幕状态分段着色：琥珀色=亮屏、绿色=熄屏；蓝线=电池温度。在图上按住或左右拖动可查看某个点的功率 / 温度 / 时间 / 档流，松手后提示保留几秒。</div>
+      <div class="hint">横轴按真实时间等比例排列（充电约 9 秒一点、待机约 60 秒一点）。功率按屏幕状态着色：琥珀色=亮屏、绿色=熄屏；蓝线=电池温度。<b>拔线后的点是待机耗电，不是充电功率</b>，会自动落到接近 0 的位置。在图上按住或左右拖动可查看某个点的功率 / 温度 / 时间 / 档流，松手后提示保留几秒。</div>
     </div>
   </section>
 
@@ -764,9 +764,11 @@
     var bv=+S.BVOLT||0;
     $('bVolt').textContent=bv>0?(bv/1e6).toFixed(2)+' V':'--';
     var cur=+S.CUR;
+    // 小米14 的 current_now 恒为正数(放电时也是正), 必须用 status 判断方向, 不能看符号
+    var isChg=(S.CHG==='Charging'||S.CHG==='Full');
     if(S.CUR!=null&&S.CUR!==''&&isFinite(cur)){
       if(Math.abs(cur)<5000){ $('bCur').textContent='0.00A'; $('bCur').style.color=''; }
-      else if(cur>0){ $('bCur').textContent='充电+'+Math.abs(cur/1e6).toFixed(2)+'A'; $('bCur').style.color='var(--green)'; }
+      else if(isChg){ $('bCur').textContent='充电+'+Math.abs(cur/1e6).toFixed(2)+'A'; $('bCur').style.color='var(--green)'; }
       else { $('bCur').textContent='放电-'+Math.abs(cur/1e6).toFixed(2)+'A'; $('bCur').style.color='var(--sub)'; }
     } else { $('bCur').textContent='--'; $('bCur').style.color=''; }
     var vmax=+S.BVMAX||0;

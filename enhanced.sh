@@ -398,7 +398,7 @@ while true; do
     LAST_CHG=1
   else
     HIST_N=0; HIST_IDLE=$((HIST_IDLE+1))
-    if [ "$HIST_IDLE" -ge 6 ]; then
+    if [ "$HIST_IDLE" -ge 3 ]; then
       writehist "${t:-0}" "$power" "$curm" "${STATE:-x}" "$cccnow" "${soc:-0}" "${scr:--}"
       HIST_IDLE=0
     fi
