@@ -272,6 +272,8 @@ while true; do
   fi
   curm=0
   case "$cur" in ''|*[!0-9-]*) ;; *) curm=$((cur/1000));; esac
+  # current_now 在部分充电场景返回负数(实测 -6563mA), history 里统一记绝对值
+  [ "$curm" -lt 0 ] 2>/dev/null && curm=$((0 - curm))
 
   if [ "$charging" != "Charging" ]; then
     # 未充电: 只在刚拔线(或刚启动)那一次交还系统默认并清标志, 之后待命不再重复读写
