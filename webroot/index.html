@@ -701,7 +701,8 @@
       var rt=+S.RT||0;
       if(S.HSTATE==='taper') eta='高电量缓冲';
       else if(soc>=100) eta='已充满';
-      else if(rt>0&&rt<900) eta='约 '+fmtEta(rt)+' 充满';
+      // remaining_time 单位是秒(实测 85% 时 rt≈434), 必须 /60 转分钟后才能传给 fmtEta
+      else if(rt>0&&rt<7200) eta='约 '+fmtEta(rt/60)+' 充满';
     }
     $('eta').textContent=eta;
   }
