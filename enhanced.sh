@@ -88,6 +88,8 @@ addstat() {
   k=$1; inc=${2:-1}
   # 按日分文件: stats.YYYYMMDD(当日) + stats(累计); 跨天自动滚动, 保留最近7天
   TODAY=$(date +%Y%m%d)
+  # 开机瞬间系统时间可能未同步(1970), 此时落盘会污染按日统计; 等时间正常再记
+  case "$TODAY" in 1970*) return 0;; esac
   if [ "$STAT_DAY" != "$TODAY" ]; then
     STAT_DAY=$TODAY
     ls -t $STATS.2* 2>/dev/null | tail -n +8 | xargs rm -f 2>/dev/null
@@ -177,7 +179,6 @@ while true; do
   KILL_N=$((KILL_N+1))
   [ $((KILL_N % 20)) -eq 0 ] && kill_chargesa
   # 每轮重读配置(带合法性兜底)
-  ENABLED=1
   L1_T=42; L2_T=44; L3_T=46; L4_T=48; L5_T=50; LEX_T=55
   C1=15600000; C2=12500000; C3=8000000; C4=5000000; C5=3000000; CEX=1500000; CEXT=300000
   SPORT_MODE=1; SOC_TAPER=90; SOC_TAPER_CCC=3500000; NOTIFY=1; NOTIFY_TAPER=1; NOTIFY_FULL=1
@@ -203,7 +204,6 @@ while true; do
   [ "$NOTIFY" = "0" ] || NOTIFY=1
   [ "$NOTIFY_TAPER" = "0" ] || NOTIFY_TAPER=1
   [ "$NOTIFY_FULL" = "0" ] || NOTIFY_FULL=1
-  [ "$ENABLED" = "0" ] || ENABLED=1
   isnum "$LOOP_ACTIVE" && [ "$LOOP_ACTIVE" -ge 1 ] && [ "$LOOP_ACTIVE" -le 60 ] || LOOP_ACTIVE=3
   isnum "$LOOP_IDLE" && [ "$LOOP_IDLE" -ge 1 ] && [ "$LOOP_IDLE" -le 60 ] || LOOP_IDLE=10
 
