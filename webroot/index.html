@@ -1,0 +1,1480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>充电增强</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#080c14;--card:#131b29;--card2:#1a2436;--line:#26334a;--fg:#edf2fa;--sub:#8b9cb5;
+    --blue:#4da3ff;--green:#3ddc84;--amber:#ffc14d;--red:#ff6b5e;--purple:#a855f7;
+    --accent:#4da3ff;--faint:#5f6d7e;
+  }
+  html,body{background:#070b12}
+  body{
+    color:var(--fg);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:#080c14 radial-gradient(120% 520px at 50% 0%,#1a2740 0%,#0a0f1a 60%,#080c14 100%) no-repeat;
+    line-height:1.45;overflow-x:hidden;
+  }
+  #app{max-width:480px;margin:0 auto;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  [hidden]{display:none!important}
+  b,strong{font-variant-numeric:tabular-nums}
+  button{font-family:inherit;color:inherit;touch-action:manipulation}
+  .togrow,.sw,.srow,.nv,.seg span,.stabs span,.slider{touch-action:manipulation}
+  .togrow{cursor:pointer}
+  input{font-family:inherit}
+  input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+  .top{display:flex;align-items:center;gap:11px;padding:20px 18px 10px}
+  .logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#f97316,#ef4444 55%,#a855f7);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+  .title{font-size:20px;font-weight:800;letter-spacing:.2px;line-height:1.2}
+  .subtitle{font-size:11.5px;color:var(--sub);margin-top:2px}
+  .vpill{margin-left:auto;font-size:11.5px;color:#ffe9d6;background:#ffffff1a;border:1px solid #ffffff24;padding:4px 11px;border-radius:999px;white-space:nowrap}
+
+  .page{padding:4px 14px 0;display:flex;flex-direction:column;gap:11px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+  .chead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .chead b{font-size:14px;font-weight:700}
+  .chead>span{font-size:11.5px;color:var(--sub)}
+
+  /* 概览 hero */
+  .hero{padding:15px 15px 14px;background:linear-gradient(155deg,#1c2940 0%,#141d2e 62%,#121a29 100%);border-color:#32425e}
+  .hrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hleft{display:flex;align-items:center;gap:8px;min-width:0}
+  .sdot{width:8px;height:8px;border-radius:50%;background:#5b6b82;flex:none}
+  .sdot.green{background:var(--green);box-shadow:0 0 10px #3ddc8499}
+  .sdot.amber{background:var(--amber);box-shadow:0 0 10px #ffc14d99}
+  .sdot.red{background:var(--red);box-shadow:0 0 10px #ff6b5e99}
+  .sdot.off{background:#5b6b82;box-shadow:none}
+  .st{font-size:15px;font-weight:800;color:var(--green);line-height:1.15;white-space:nowrap}
+  .sd{font-size:11px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+  .eta{font-size:11.5px;color:var(--blue);background:#4da3ff1a;border:1px solid #4da3ff38;padding:4px 9px;border-radius:999px;white-space:nowrap;flex:none}
+  .mid{display:flex;align-items:center;gap:10px;margin-top:8px}
+  .ring{position:relative;width:142px;height:142px;flex:none}
+  .ring svg{display:block}
+  #ringArc{transition:stroke-dasharray .5s ease}
+  .rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .rc b{font-size:38px;font-weight:800;line-height:1;letter-spacing:-1px}
+  .rc b .pct{font-size:15px;font-weight:700;margin-left:1px;color:var(--sub);letter-spacing:0}
+  .rc em{font-style:normal;font-size:11.5px;color:var(--sub);margin-top:5px}
+  .kcol{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0}
+  .kv{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+  .kv>span{font-size:11.5px;color:var(--sub)}
+  .kv b{font-size:21px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .kv b small{font-size:11.5px;font-weight:600;color:var(--sub);margin-left:2px}
+  .amber{color:var(--amber)!important}.green{color:var(--green)!important}.blue{color:var(--blue)!important}.red{color:var(--red)!important}
+  .tprog{margin-top:10px}
+  .tinfo{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--sub);margin-bottom:6px}
+  .tinfo span{white-space:nowrap}
+  .bar{height:6px;border-radius:4px;background:#22304a;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;border-radius:4px;transition:width .4s ease;background:linear-gradient(90deg,#3ddc84,#4da3ff)}
+
+  /* 预设 */
+  .pre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .p{position:relative;border-radius:13px;padding:11px 5px 9px;text-align:center;border:1.5px solid transparent;cursor:pointer;transition:transform .08s}
+  .p:active{transform:scale(.97)}
+  .p b{display:block;font-size:13px;font-weight:700;margin-bottom:4px;white-space:nowrap}
+  .p span{display:block;font-size:10.5px;line-height:1.45;color:var(--sub)}
+  .p.p1{background:#2c1c24;border-color:#7f3d3d}
+  .p.p2{background:#2e2413;border-color:#6b4f22}
+  .p.p3{background:#13281f;border-color:#2d7a52}
+  .p.on{box-shadow:inset 0 0 0 1.5px #ffffff55}
+  .p.p2.on{background:linear-gradient(160deg,#3a2d14,#2c2210);border-color:var(--amber)}
+  .p .cur{position:absolute;top:-8px;right:7px;font-size:9px;font-weight:700;color:#1a1204;background:var(--amber);padding:2px 6px;border-radius:999px;line-height:1.3}
+
+  /* 曲线 */
+  .chart{position:relative}
+  .chart svg{display:block;width:100%;height:112px}
+  .chart.big svg{height:190px}
+  .cl{position:absolute;font-size:10.5px;line-height:1;color:#66768e;pointer-events:none}
+  .cl.mp{left:2px;top:3px}.cl.mt{right:2px;top:3px;color:#7aa7d8}
+  .cl.t0{left:2px;bottom:1px}.cl.t1{right:2px;bottom:1px}
+  .legend{display:flex;gap:14px;font-size:10.5px;color:var(--sub);margin-top:4px;align-items:center;flex-wrap:wrap}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+  .lg-a{background:var(--amber)}.lg-c{background:var(--green)}.lg-b{background:var(--blue)}
+  .chart.big{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+  #chartMark{position:absolute;display:none;top:4px;bottom:3px;width:1.5px;background:#7db8ffcc;pointer-events:none;border-radius:1px}
+  .ctip{position:absolute;display:none;top:6px;background:#0c1422f5;border:1px solid #3a4a63;border-radius:9px;padding:7px 9px;font-size:11px;line-height:1.55;color:var(--fg);white-space:nowrap;pointer-events:none;z-index:6;box-shadow:0 6px 18px #00000080}
+  .ctip b{font-weight:700;color:var(--blue)}
+  .ctip .ck{color:var(--sub)}
+  .cl.tm{left:50%;transform:translateX(-50%);bottom:1px}
+  .dchart{display:flex;align-items:flex-end;gap:7px;height:120px;padding:4px 1px 0}
+  .dcol{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+  .dcol b{font-size:11px;font-weight:700;line-height:1.1;min-height:12px}
+  .dbars{width:100%;max-width:26px;height:66px;background:#152033;border-radius:7px 7px 4px 4px;display:flex;align-items:flex-end;overflow:hidden}
+  .dbars i{display:block;width:100%;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#4da3ff,#3ddc84);min-height:3px}
+  .dcol span{font-size:10px;color:var(--sub);white-space:nowrap;line-height:1.1}
+  .dcol em{font-style:normal;font-size:10px;color:var(--faint);line-height:1.1}
+  .cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+  .cgrid div{background:var(--card2);border-radius:11px;padding:9px 4px;text-align:center;min-width:0}
+  .cgrid em{display:block;font-style:normal;font-size:10.5px;color:var(--sub)}
+  .cgrid b{display:block;font-size:13px;margin-top:3px;white-space:nowrap}
+  #bCur{font-size:12px}
+
+  /* 更多行 */
+  .more{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+  .more .mi{width:32px;height:32px;border-radius:10px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+  .more b{display:block;font-size:13px}
+  .more em{display:block;font-style:normal;font-size:11px;color:var(--sub);margin-top:2px}
+  .more .ch{margin-left:auto;color:var(--sub);font-size:17px;flex:none}
+
+  /* 电池详情 / 引擎与快充 */
+  .bline{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:9px}
+  .bh{white-space:nowrap}
+  .bh b{font-size:28px;font-weight:800;line-height:1;color:var(--green)}
+  .bh span{font-size:11px;color:var(--sub);margin-left:3px}
+  .bcap{text-align:right;min-width:0}
+  .bcap em{display:block;font-style:normal;font-size:10.5px;color:var(--sub)}
+  .bcap span{display:block;font-size:13.5px;font-weight:700;margin-top:2px;white-space:nowrap}
+  .kvrows{margin-top:11px;border-top:1px solid #1f2a3d;padding-top:2px}
+  .kvrows>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:7px 0;border-bottom:1px solid #1a2538;font-size:12px}
+  .kvrows>div:last-child{border-bottom:0;padding-bottom:1px}
+  .kvrows span{color:var(--sub);flex:none}
+  .kvrows b{font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* 本次会话 */
+  .sgrid{display:flex;justify-content:space-between;gap:6px}
+  .sgrid div{min-width:0}
+  .sgrid em{display:block;font-style:normal;font-size:10.5px;color:var(--sub)}
+  .sgrid b{display:block;font-size:13px;margin-top:3px;white-space:nowrap}
+
+  /* 设置 */
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--card2);border-radius:12px;padding:4px}
+  .seg span{text-align:center;font-size:13px;padding:10px 0;border-radius:9px;color:var(--sub);cursor:pointer}
+  .seg .on{background:#22314a;color:var(--fg);font-weight:700;box-shadow:inset 0 0 0 1px #3a4d6b}
+  .srow{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #1f2a3d;cursor:pointer}
+  .srow:first-of-type{border-top:0;padding-top:3px}
+  .srow:last-child{padding-bottom:3px}
+  .sico{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:none}
+  .sico.a{background:#3a2c12;color:var(--amber)}
+  .sico.b{background:#142a44;color:var(--blue)}
+  .sico.g{background:#143123;color:var(--green)}
+  .sico.n{background:#20293b;color:#9fb0c8}
+  .sinfo{flex:1;min-width:0}
+  .sinfo b{display:block;font-size:13px}
+  .sinfo em{display:block;font-style:normal;font-size:11px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sval{font-size:12px;font-weight:700;color:var(--blue);white-space:nowrap;flex:none}
+  .ch{color:#5f6f88;font-size:16px;flex:none}
+  .togrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #1f2a3d}
+  .togrow:first-of-type{border-top:0;padding-top:3px}
+  .togrow b{display:block;font-size:13px}
+  .togrow em{display:block;font-style:normal;font-size:11px;color:var(--sub);margin-top:2px}
+  .sw{width:42px;height:24px;border-radius:999px;background:#2a3850;position:relative;flex:none;cursor:pointer;transition:background .2s;display:inline-block}
+  .sw::before{content:"";position:absolute;inset:-10px -4px}
+  .sw i{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#8798b0;transition:left .2s,background .2s}
+  .sw.on{background:#1e4d33}
+  .sw.on i{left:20px;background:var(--green)}
+  .slrow{padding:11px 0 3px;border-top:1px solid #1f2a3d}
+  .slhead{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
+  .slhead b{color:var(--blue);font-size:13px}
+  .slider{position:relative;height:30px;margin:2px 12px 0;touch-action:none;cursor:pointer}
+  .slider::before{content:"";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);height:6px;border-radius:4px;background:#24334b}
+  .slider i{position:absolute;left:0;top:50%;transform:translateY(-50%);height:6px;width:0;border-radius:4px;background:linear-gradient(90deg,#4da3ff,#6cc0ff);pointer-events:none}
+  .knob{position:absolute;top:50%;left:0;width:22px;height:22px;border-radius:50%;background:#eaf3ff;border:3px solid var(--blue);transform:translate(-50%,-50%);pointer-events:none}
+  .slmarks{display:flex;justify-content:space-between;font-size:10px;color:#5d6d85;margin:3px 3px 0}
+  .hint{font-size:11px;color:var(--sub);line-height:1.6;margin-top:8px}
+  .btnrow{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .btnrow button{background:var(--card);border:1px solid var(--line);color:var(--fg);border-radius:13px;padding:14px 0;font-size:13px;cursor:pointer}
+  .btnrow button:first-child{background:#14263e;border-color:#2a476d;color:#9fcbff}
+  .btnrow button.arm{background:#3a1f22;border-color:#7f3d3d;color:#ffb4ab}
+  .foot{text-align:center;font-size:10.5px;color:#4f5f77;padding:4px 0 8px;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+  .foot button{background:none;border:1px solid #2a3852;color:var(--blue);font-size:10.5px;padding:4px 10px;border-radius:999px;cursor:pointer}
+
+  /* 统计 */
+  .stabs{display:flex;gap:3px;background:var(--card2);padding:3px;border-radius:10px;flex:none}
+  .stabs span{font-size:11.5px;padding:5px 10px;border-radius:8px;color:var(--sub);cursor:pointer;white-space:nowrap}
+  .stabs span.on{background:#24334b;color:var(--fg);font-weight:700}
+  .statsum{font-size:11.5px;color:var(--sub);margin-bottom:8px;line-height:1.55}
+  .dgroup{margin-top:9px}
+  .dhead{font-size:11px;color:var(--blue);font-weight:700;padding:4px 0 2px}
+  .sitem{padding:9px 0;border-bottom:1px solid #1f2a3d}
+  .sitem:last-child{border-bottom:0}
+  .srow1{display:flex;align-items:center;gap:7px;font-size:12.5px}
+  .stime{color:var(--fg);white-space:nowrap}
+  .stag{font-size:10px;padding:2px 7px;border-radius:999px;font-weight:700;flex:none}
+  .stag.full{color:var(--green);background:#3ddc841c}
+  .stag.top{color:var(--blue);background:#4da3ff1c}
+  .stag.trivial{color:var(--sub);background:#8b9cb51c}
+  .stag.trickle{color:#4dd0e1;background:#4dd0e11c}
+  .sdur{margin-left:auto;color:var(--green);font-size:11px;font-weight:600;white-space:nowrap}
+  .srow2{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--sub);margin-top:4px}
+  .expandmore{font-size:10.5px;color:var(--faint);padding:4px 0 2px}
+  .expand{text-align:center;color:var(--blue);font-size:12px;padding:10px 0 2px;cursor:pointer}
+  .stbar{display:flex;height:8px;border-radius:5px;overflow:hidden;background:#1b2639;margin:4px 0 10px}
+  .stbar i{height:100%}
+  .strow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #1f2a3d;font-size:12.5px}
+  .strow:last-child{border-bottom:0}
+  .strow .l{display:flex;align-items:center;gap:7px}
+  .strow .l i{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+  .strow b{white-space:nowrap}
+  .empty{color:var(--faint);font-size:12px;padding:8px 0;text-align:center}
+
+  /* 底部导航 */
+  .nav{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:480px;height:calc(68px + env(safe-area-inset-bottom));padding:7px 8px calc(6px + env(safe-area-inset-bottom));
+    background:#0b111d;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);z-index:30}
+  .nv{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#62718a;font-size:10px;background:none;border:0;cursor:pointer}
+  .nv svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .nv em{font-style:normal}
+  .nv.on{color:var(--blue)}
+  .nv.on em{font-weight:700}
+
+  /* 抽屉 */
+  .mask{position:fixed;inset:0;background:#000a;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+  .mask.open{opacity:1;pointer-events:auto}
+  .sheet{position:fixed;left:50%;bottom:0;transform:translate(-50%,105%);width:100%;max-width:480px;background:#101827;border:1px solid #2a3852;border-bottom:0;border-radius:22px 22px 0 0;
+    padding:8px 16px calc(16px + env(safe-area-inset-bottom));z-index:41;transition:transform .24s ease;max-height:82vh;display:flex;flex-direction:column}
+  .sheet.open{transform:translate(-50%,0)}
+  .sheet-handle{width:38px;height:4px;border-radius:99px;background:#33445f;margin:2px auto 10px;flex:none}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex:none}
+  .sheet-head b{font-size:15px;font-weight:700}
+  .sheet-head button{background:none;border:0;color:var(--sub);font-size:12.5px;padding:4px;cursor:pointer}
+  .sheet-body{overflow:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+  .pgrid{display:flex;flex-direction:column;gap:8px}
+  .frow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:9px 11px}
+  .frow label{flex:1;min-width:0;font-size:13px;color:var(--fg)}
+  .frow label em{font-style:normal;display:block;font-size:10.5px;color:var(--sub);margin-top:1px}
+  .frow input{width:100px;height:44px;background:#0e1624;border:1px solid #2c3b55;border-radius:10px;color:var(--fg);padding:9px 10px;font-size:16px;text-align:right;outline:none}
+  .frow input:focus{border-color:var(--blue)}
+  .frow .unit{width:20px;color:var(--sub);font-size:12px;flex:none}
+  .sheet-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:9px;margin-top:12px;flex:none}
+  .sheet-actions.single{grid-template-columns:1fr}
+  .btn{border-radius:12px;padding:13px 0;font-size:13.5px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+  .btn.primary{background:linear-gradient(90deg,#3d8ff2,#4da3ff);color:#06101e;border:0;font-weight:700}
+  .egrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ecell{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px}
+  .ecell span{display:block;font-size:10.5px;color:var(--sub)}
+  .ecell b{display:block;font-size:14px;margin-top:3px;word-break:break-all}
+  .logbox{background:#080d16;border:1px solid var(--line);border-radius:11px;padding:10px;font:10.5px/1.65 ui-monospace,Consolas,monospace;color:#a9bbd0;white-space:pre-wrap;word-break:break-all;max-height:46vh;overflow:auto}
+
+  #toast{position:fixed;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(10px);background:#000d;border:1px solid #ffffff26;color:#fff;
+    padding:10px 18px;border-radius:22px;font-size:12.5px;opacity:0;transition:.22s;pointer-events:none;z-index:60;max-width:86%;text-align:center}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <div class="logo">⚡</div>
+    <div>
+      <div class="title">充电增强</div>
+      <div class="subtitle">小米14 · 实时温控守护</div>
+    </div>
+    <div class="vpill" id="presetPill">—</div>
+  </div>
+
+  <!-- 概览 -->
+  <section class="page" id="page-overview">
+    <div class="card hero">
+      <div class="hrow">
+        <div class="hleft">
+          <span class="sdot off" id="dot"></span>
+          <div>
+            <div class="st" id="stMain">读取中…</div>
+            <div class="sd" id="stSub">正在连接守护</div>
+          </div>
+        </div>
+        <div class="eta" id="eta">—</div>
+      </div>
+      <div class="mid">
+        <div class="ring">
+          <svg width="142" height="142" viewBox="0 0 142 142">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#3ddc84"/>
+                <stop offset="0.55" stop-color="#3ddc84"/>
+                <stop offset="1" stop-color="#4da3ff"/>
+              </linearGradient>
+            </defs>
+            <circle cx="71" cy="71" r="58" fill="none" stroke="#223049" stroke-width="11"/>
+            <circle id="ringArc" cx="71" cy="71" r="58" fill="none" stroke="url(#ringGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="0 364.4" transform="rotate(-90 71 71)"/>
+          </svg>
+          <div class="rc"><b><span id="socBig">--</span><span class="pct">%</span></b><em>电量</em></div>
+        </div>
+        <div class="kcol">
+          <div class="kv"><span>实时功率</span><b class="amber"><span id="pwr">--</span><small>W</small></b></div>
+          <div class="kv"><span>电池温度</span><b class="green"><span id="temp">--</span><small>℃</small></b></div>
+          <div class="kv"><span>本次峰值</span><b><span id="pPeak">--</span><small>W</small></b></div>
+          <div class="kv"><span>充电口输入</span><b class="blue"><span id="curA">--</span><small>A</small></b></div>
+        </div>
+      </div>
+      <div class="tprog">
+        <div class="tinfo"><span id="tleft">温度进度</span><span id="trange">--</span></div>
+        <div class="bar"><i id="sbar"></i></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chead"><b>电池详情</b><span id="bType">—</span></div>
+      <div class="bline">
+        <div class="bh"><b id="bHealth">--</b><span>SOH 健康度</span></div>
+        <div class="bcap"><em>当前已充 / 满电容量</em><span id="bCap">--</span></div>
+      </div>
+      <div class="bar"><i id="bCapBar"></i></div>
+      <div class="cgrid">
+        <div><em>循环次数</em><b id="bCycle">--</b></div>
+        <div><em>当前电压</em><b id="bVolt">--</b></div>
+        <div><em>电池电流</em><b id="bCur">--</b></div>
+        <div><em>满充电压</em><b id="bVmax">--</b></div>
+      </div>
+      <div class="hint" id="bNote" style="margin-top:8px">—</div>
+    </div>
+
+    <div class="card" id="advCard" style="cursor:pointer">
+      <div class="chead"><b>引擎与快充</b><span>mi_thermald ›</span></div>
+      <div class="cgrid" style="margin-top:0">
+        <div><em>引擎授权</em><b id="eSic" class="amber">--</b></div>
+        <div><em>虚拟温度 S0</em><b id="eS0" class="blue">--</b></div>
+        <div><em>外壳 quiet</em><b id="eQt">--</b></div>
+        <div><em>充电口</em><b id="eCt">--</b></div>
+      </div>
+      <div class="kvrows">
+        <div><span>快充协议</span><b id="iProto">—</b></div>
+        <div><span>充电上限 ccc</span><b id="iCcc" class="blue">—</b></div>
+        <div><span>守护进程</span><b id="iDaemon">—</b></div>
+      </div>
+    </div>
+
+    <div class="card" id="sessNowCard" hidden>
+      <div class="chead"><b>本次充电会话</b><span id="sessNowSub">进行中</span></div>
+      <div class="sgrid">
+        <div><em>起始</em><b id="sessS0">--%</b></div>
+        <div><em>当前</em><b id="sessS1" class="green">--%</b></div>
+        <div><em>峰值</em><b id="sessPk" class="amber">--W</b></div>
+        <div><em>已充</em><b id="sessDur">--</b></div>
+      </div>
+      <div class="hint" id="sessPrev" style="margin-top:9px">—</div>
+    </div>
+  </section>
+
+  <!-- 曲线 -->
+  <section class="page" id="page-chart" hidden>
+    <div class="card">
+      <div class="chead"><b>功率 / 温度曲线</b><span id="bigRange">最近 120 点</span></div>
+      <div class="chart big" id="chartBigWrap">
+        <svg id="chartBig" viewBox="0 0 340 190" preserveAspectRatio="none"></svg>
+        <span class="cl mp" id="bigMaxP"></span><span class="cl mt" id="bigMaxT"></span>
+        <span class="cl t0" id="bigT0"></span><span class="cl tm" id="bigTmid"></span><span class="cl t1" id="bigT1"></span>
+        <i id="chartMark"></i>
+        <div class="ctip" id="chartTip"></div>
+      </div>
+      <div class="legend"><span><i class="lg-a"></i>亮屏功率</span><span><i class="lg-c"></i>熄屏功率</span><span><i class="lg-b"></i>电池温度</span></div>
+      <div class="cgrid" id="chartStats"></div>
+    </div>
+    <div class="card">
+      <div class="chead"><b>怎么看这张图</b></div>
+      <div class="hint">横轴已按真实时间等比例排列（充电约 9 秒一点、待机约 60 秒一点，拔线空档不会被压缩）。功率按屏幕状态分段着色：琥珀色=亮屏、绿色=熄屏；蓝线=电池温度。在图上按住或左右拖动可查看某个点的功率 / 温度 / 时间 / 档流，松手后提示保留几秒。</div>
+    </div>
+  </section>
+
+  <!-- 统计 -->
+  <section class="page" id="page-stats" hidden>
+    <div class="card">
+      <div class="chead">
+        <b>充电统计</b>
+        <div class="stabs">
+          <span data-mode="sessions">会话</span><span data-mode="today">今日</span><span data-mode="total">累计</span>
+        </div>
+      </div>
+      <div id="statsBox"><div class="empty">加载中…</div></div>
+    </div>
+    <div class="card">
+      <div class="chead"><b>最近 7 天</b><span id="dailySum">—</span></div>
+      <div class="dchart" id="dailyChart"></div>
+      <div class="hint">柱高=当天充电总时长，上方=次数，下方=时长与日期；数据来自历史充电会话，进行中的会话也计入今天。</div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="page" id="page-settings" hidden>
+    <div class="card">
+      <div class="chead"><b>充电预设</b><span id="presetNow">—</span></div>
+      <div class="seg" id="presetSeg">
+        <span data-p="1">极限快充</span><span data-p="2">均衡</span><span data-p="3">护电池</span>
+      </div>
+      <div class="hint" id="presetDesc">—</div>
+    </div>
+
+    <div class="card">
+      <div class="chead"><b>档位与限流</b><span>点开编辑</span></div>
+      <div class="srow" data-sheet="temp">
+        <span class="sico a">温</span>
+        <div class="sinfo"><b>档位温度</b><em>六档切换阈值（℃）</em></div>
+        <span class="sval" id="sumTemp">—</span><span class="ch">›</span>
+      </div>
+      <div class="srow" data-sheet="cur">
+        <span class="sico b">流</span>
+        <div class="sinfo"><b>档位电流</b><em>阀门开度与过热限流（A）</em></div>
+        <span class="sval" id="sumCur">—</span><span class="ch">›</span>
+      </div>
+      <div class="srow" data-sheet="beh">
+        <span class="sico g">行</span>
+        <div class="sinfo"><b>行为与高电量</b><em>运动快充 / 缓冲 / 轮询</em></div>
+        <span class="sval" id="sumBeh">—</span><span class="ch">›</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chead"><b>实时守护</b><span>改动约 3 秒生效</span></div>
+      <div class="togrow" data-flag="SPORT_MODE">
+        <div><b>运动快充</b><em id="sportDesc">温度 ≤ — 时自动开启</em></div>
+        <span class="sw" id="swSport" role="switch"><i></i></span>
+      </div>
+      <div class="togrow" data-flag="NOTIFY">
+        <div><b>过热通知</b><em>触发限流 / 过热时推送</em></div>
+        <span class="sw" id="swNotify" role="switch"><i></i></span>
+      </div>
+      <div class="togrow" data-flag="NOTIFY_TAPER">
+        <div><b>进入涓流提醒</b><em>电量达到缓冲起点转入小电流时推送</em></div>
+        <span class="sw" id="swTaperNotify" role="switch"><i></i></span>
+      </div>
+      <div class="togrow" data-flag="NOTIFY_FULL">
+        <div><b>充满提醒</b><em>充电中从 &lt;100% 跨到 100% 时推送一次</em></div>
+        <span class="sw" id="swFullNotify" role="switch"><i></i></span>
+      </div>
+      <div class="slrow">
+        <div class="slhead"><span>高电量缓冲起点</span><b id="slTaperVal">—</b></div>
+        <div class="slider" id="sliderTaper"><i id="slTaperFill"></i><span class="knob" id="slTaperKnob"></span></div>
+        <div class="slmarks"><span>0% 关闭</span><span>50%</span><span>100%</span></div>
+        <div class="hint">到该电量后把 ccc 钳到缓冲电流（护电池，不断充）。拖动松手即保存。</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="srow" data-sheet="poll">
+        <span class="sico n">巡</span>
+        <div class="sinfo"><b>轮询间隔</b><em>充电时 / 未充电时</em></div>
+        <span class="sval" id="sumPoll">—</span><span class="ch">›</span>
+      </div>
+      <div class="srow" data-sheet="engine">
+        <span class="sico n">引</span>
+        <div class="sinfo"><b>引擎内部数据</b><em>mi_thermald 授权 / 温度 / 快充协商</em></div>
+        <span class="sval" style="color:var(--sub)">查看</span><span class="ch">›</span>
+      </div>
+      <div class="srow" data-sheet="log">
+        <span class="sico n">志</span>
+        <div class="sinfo"><b>运行日志</b><em>最近状态切换与保护记录</em></div>
+        <span class="sval" style="color:var(--sub)">查看</span><span class="ch">›</span>
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button id="btnRestart">重启守护</button>
+      <button id="btnReset">恢复默认</button>
+    </div>
+    <div class="foot"><span>充电增强 v3.4 · 小米14 / houji</span><button id="btnReload" type="button">刷新页面</button></div>
+  </section>
+</div>
+
+<nav class="nav">
+  <button class="nv on" data-tab="overview"><svg viewBox="0 0 24 24"><path d="M4 13a8 8 0 0 1 16 0"/><path d="M12 13l4-3"/><circle cx="12" cy="13" r="1.4"/><path d="M4 18h16"/></svg><em>概览</em></button>
+  <button class="nv" data-tab="chart"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg><em>曲线</em></button>
+  <button class="nv" data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20V11"/><path d="M12 20V6"/><path d="M19 20v-6"/></svg><em>统计</em></button>
+  <button class="nv" data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10"/><path d="M18 7h2"/><circle cx="16" cy="7" r="2"/><path d="M4 17h4"/><path d="M12 17h8"/><circle cx="10" cy="17" r="2"/></svg><em>设置</em></button>
+</nav>
+
+<div class="mask" id="mask"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head"><b id="sheetTitle">—</b><button id="sheetX">取消</button></div>
+  <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-actions" id="sheetActions">
+    <button class="btn" id="sheetCancel">取消</button>
+    <button class="btn primary" id="sheetSave">保存</button>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function(){
+  var M='/data/adb/modules/charge-enhanced', S={}, CFG={}, UI={tab:'overview',sheet:null,dragging:false}, EXEC_Q=Promise.resolve();
+
+  function $(id){return document.getElementById(id);}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function toast(msg){
+    var t=$('toast'); t.textContent=msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t=setTimeout(function(){t.classList.remove('show');},2200);
+  }
+  function execOnce(cmd){
+    return new Promise(function(resolve){
+      var done=false, cb='__cb'+Math.random().toString(36).slice(2);
+      function fin(e,o,er){ if(done)return; done=true; try{delete window[cb];}catch(x){}
+        resolve({errno:(e===undefined?0:+e),stdout:String(o==null?'':o),stderr:String(er==null?'':er)}); }
+      window[cb]=function(a,b,c){ fin(a,b,c); };
+      try{ if(!window.ksu||typeof ksu.exec!=='function'){fin(-1,'','接口不可用');return;}
+        ksu.exec(cmd,'{}',cb); }catch(err){ fin(-1,'',String(err)); }
+      setTimeout(function(){fin(-1,'','超时');},8000);
+    });
+  }
+  // KernelSU WebUI 的 exec 同一时刻只能跑一条；定时刷新与保存并发时会让保存返回失败。
+  // 所有命令走一条串行队列(单条最多 8 秒超时，不会堵死太久)。
+  function exec(cmd){
+    var p=EXEC_Q.then(function(){ return execOnce(cmd); }, function(){ return execOnce(cmd); });
+    EXEC_Q=p.then(function(){},function(){});
+    return p;
+  }
+  function parseCfg(out){
+    var o={}; String(out||'').trim().split('\n').forEach(function(l){
+      var i=l.indexOf('='); if(i>0){
+        var k=l.slice(0,i).trim(), v=l.slice(i+1).trim();
+        if(/^[A-Z0-9_]+$/.test(k) && /^-?\d+$/.test(v)) o[k]=+v;
+      }}); return o;
+  }
+  function readCfg(){
+    return exec('grep -E "^[A-Z0-9_]+=" '+M+'/config').then(function(r){
+      if(r.errno!==0) return null;
+      CFG=parseCfg(r.stdout); renderCfg(); return CFG;
+    });
+  }
+
+  // ---------- 数据刷新 ----------
+  function refresh(){
+    if(refresh._busy) return Promise.resolve();
+    refresh._busy=1;
+    var cmd=[
+      'B=/sys/class/power_supply/battery','Q=/sys/class/qcom-battery','M='+M,
+      'k(){ v=; read -r v < "$2" 2>/dev/null; echo "$1=$v"; }',
+      'k CCC $B/constant_charge_current','k SPORT $Q/sport_mode','k SOC $B/capacity',
+      'k SESS_CUR $M/data/.sess_cur',
+      'k BHEALTH $B/health','k SOH $Q/fg1_soh','k CYCLE $B/cycle_count',
+      'k BFULL $B/charge_full','k BDESIGN $B/charge_full_design','k BREMAIN $Q/fg1_rm',
+      'k BVOLT $B/voltage_now','k BVMAX $Q/fg1_vol_max','k RTYPE $Q/real_type',
+      'k CUR $B/current_now','k CHG $B/status','k QC $Q/quick_charge_type',
+      'k PD $Q/pd_verifed','k VIN $Q/bq2597x_bus_voltage','k VCUR $Q/bq2597x_bus_current',
+      'k UVOL /sys/class/power_supply/usb/voltage_now','k UCUR /sys/class/power_supply/usb/current_now',
+      'k RT $Q/remaining_time','k BV $B/voltage_now',
+      'tr=; read -r tr < $B/temp 2>/dev/null; case "$tr" in ""|*[!0-9-]*) tr=0;; esac',
+      'echo TEMP=$((tr/10)); echo BTEMP=$((tr/10))',
+      'set -- $(pgrep -f "^sh /data/adb/modules/charge-enhanced/enhanced.sh" 2>/dev/null); echo DAEMON=$#',
+      'if [ -f $M/disable ]; then echo DIS=1; else echo DIS=0; fi',
+      'echo HB=$(stat -c %Y $M/data/heartbeat 2>/dev/null)',
+      'set -- $(date +"%s %Y%m%d")','echo NOW=$1','D=$2',
+      'HL=; while read -r l; do HL=$l; done < $M/data/history.log 2>/dev/null',
+      'IFS="|"; set -- $HL; IFS=" "; echo HSTATE=$5; echo HLIM=$6; echo HPWR=$3',
+      'awk \'/NORMAL-SIC-BAT/{l=$0} END{if(l==""){print "ESIC=";print "EVT=";print "EQT=";print "ECT=";exit} x=l;sub(/.*sic_output /,"",x);sub(/\\].*/,"",x);print "ESIC="x; x=l;sub(/.*VIRTUAL-SENSOR0 /,"",x);sub(/\\].*/,"",x);print "EVT="x; x=l;sub(/.*quiet_therm /,"",x);sub(/\\].*/,"",x);print "EQT="x; x=l;sub(/.*charger_therm0 /,"",x);sub(/\\].*/,"",x);print "ECT="x}\' /data/vendor/thermal/thermal.dump',
+      'echo @STATS@','echo DAY=$D',
+      'while read -r l; do echo "$l"; done < $M/data/stats.$D 2>/dev/null',
+      'echo @TOTAL@',
+      'while read -r l; do echo "$l"; done < $M/data/stats 2>/dev/null',
+      'echo @LOG@',
+      'while read -r l; do case "$l" in *"state:"*) echo "$l";; esac; done < $M/data/log 2>/dev/null',
+      'echo @SESS@',
+      'while read -r l; do echo "$l"; done < $M/data/sessions.log 2>/dev/null',
+      'true'
+    ].join(';');
+    return exec(cmd).then(function(r){
+      refresh._busy=0;
+      if(r.errno!==0){
+        if(refresh._err!==r.errno+String(r.stderr||'')){ refresh._err=r.errno+String(r.stderr||''); toast('读取失败：'+(r.stderr||r.errno)); }
+        return;
+      }
+      refresh._err='';
+      var si=r.stdout.indexOf('@STATS@');
+      if(si>=0){
+        var ti=r.stdout.indexOf('@TOTAL@');
+        var segEnd=ti>si?ti:r.stdout.length;
+        S._stats=r.stdout.slice(si+7,segEnd).replace(/DAY=\d+\n?/,'');
+        if(ti>si){ var le=r.stdout.indexOf('@LOG@',ti); S._total=r.stdout.slice(ti+7,le>ti?le:undefined); }
+      }
+      var li=r.stdout.indexOf('@LOG@');
+      if(li>=0){
+        var se=r.stdout.indexOf('@SESS@',li);
+        S._log=r.stdout.slice(li+5,se>li?se:undefined);
+        if(se>li) S._sessions=r.stdout.slice(se+6);
+      }
+      r.stdout.trim().split('\n').forEach(function(l){ var i=l.indexOf('='); if(i>0) S[l.slice(0,i)]=l.slice(i+1).trim(); });
+      render();
+      if(UI.tab==='stats') renderStats();
+      if(UI.sheet==='engine') renderEngineSheet();
+      refresh._n=(refresh._n||0)+1;
+      if(refresh._n%2===1) loadChart();
+    });
+  }
+
+  // ---------- 文本工具 ----------
+  function fmtEta(m){ m=Math.round(m); if(m<1) return '马上'; if(m<60) return m+' 分钟'; var h=Math.floor(m/60), mm=m%60; return h+' 小时'+(mm?(' '+mm+' 分'):''); }
+  function fmtShort(sec){
+    sec=Math.max(0,Math.round(sec));
+    if(sec<60)return sec+'秒';
+    if(sec<3600)return Math.floor(sec/60)+'分'+(sec%60?sec%60+'秒':'');
+    return Math.floor(sec/3600)+'时'+Math.round(sec%3600/60)+'分';
+  }
+  function fmtDur(sec){
+    if(sec>=3600)return Math.floor(sec/3600)+'时'+Math.round(sec%3600/60)+'分';
+    if(sec>=60)return Math.floor(sec/60)+'分'+(sec%60)+'秒';
+    return sec+'秒';
+  }
+  function aNum(k){var v=CFG[k]; return v==null?'':String(+(v/1e6).toFixed(1));}
+  function aTxt(k){var v=CFG[k]; return v==null?'—':String(+(v/1e6).toFixed(1));}
+
+  // ---------- 概览 / 状态渲染 ----------
+  function presetNo(){
+    if(CFG.PRESET!=null) return +CFG.PRESET;
+    return CFG.L1_T===44?1:(CFG.L1_T===40?3:(CFG.L1_T===42?2:0));
+  }
+  function presetName(pk){return {1:'极限快充',2:'均衡',3:'护电池',0:'自定义'}[pk]||'自定义';}
+
+  function stateInfo(){
+    var now=+S.NOW||0;
+    var dead=(S.DAEMON==='0');
+    var hbMax=Math.max(15,((CFG.LOOP_IDLE||10)*3)+5);
+    var hbAge=S.HB?Math.max(0,now-(+S.HB)):-1;
+    var dis=(S.DIS==='1');
+    var stale=!dead&&!dis&&(hbAge<0||hbAge>hbMax);
+    var chg=(S.CHG==='Charging');
+    var t=+S.TEMP||0, lex=CFG.LEX_T||55;
+    var st=S.HSTATE||'';
+    if(dis) return {name:'已停用',desc:'模块开关已关闭，充电行为已交还系统',color:'var(--sub)',dot:'off',eta:'已停用'};
+    if(dead) return {name:'守护未运行',desc:'点「设置 → 重启守护」恢复监控',color:'var(--red)',dot:'red',eta:'—'};
+    if(stale) return {name:'守护无响应',desc:'心跳已 '+(hbAge<0?'?':hbAge)+' 秒未更新，可尝试重启守护',color:'var(--red)',dot:'red',eta:'—'};
+    if(st==='nodata') return {name:'温度失据',desc:'读不到电池温度，已交还系统托管',color:'var(--red)',dot:'red',eta:'—'};
+    if(!chg){
+      if(S.CHG==='Full') return {name:'已充满',desc:'电量已达上限，已停止充电，可拔下充电器',color:'var(--green)',dot:'green',eta:'已充满'};
+      return {name:'未充电',desc:'没插充电器，或电池已充满',color:'var(--sub)',dot:'off',eta:'未充电'};
+    }
+    if(st==='extreme'||(!st&&t>=lex)) return {name:'过热保护',desc:'电池温度过高，已强限流降温，降至 '+Math.max(0,lex-3)+'℃ 自动恢复',color:'var(--red)',dot:'red',eta:'过热保护'};
+    if(st==='veryhot') return {name:'限流降温',desc:'温度偏高，已大幅限流把温度压下来',color:'var(--red)',dot:'red',eta:'限流降温'};
+    if(st==='hot') return {name:'温和充电',desc:'温度偏高，自动放慢速度优先控温',color:'var(--amber)',dot:'amber',eta:'控温慢充'};
+    if(st==='taper') return {name:'涓流保养',desc:'电量超过 '+(CFG.SOC_TAPER||90)+'%，转小电流慢充保护电池',color:'var(--blue)',dot:'green',eta:'高电量缓冲'};
+    if(st==='warm') return {name:'中速充电',desc:'机身略有发热，自动放缓了一点',color:'var(--blue)',dot:'green',eta:'中速充电'};
+    if(st==='cool') return {name:'全力快充',desc:'温度安全，正在火力全开',color:'var(--green)',dot:'green',eta:'全力快充'};
+    return {name:'待命',desc:'等待充电',color:'var(--sub)',dot:'off',eta:'待命'};
+  }
+  function renderHero(){
+    var vin=+S.VIN||0, vcurRaw=+S.VCUR||0;
+    var p=0, busA=0;
+    // 优先 USB 供电节点: voltage_now/current_now(µV,µA) = 充电口真实电压/电流
+    var uv=+S.UVOL||0, uc=+S.UCUR||0;
+    if(uv>1000 && Math.abs(uc)>1000){
+      busA=Math.abs(uc)/1000000;
+      p=Math.round(uv/1000000*busA);
+    } else if(vin>1000 && Math.abs(vcurRaw)>=5){
+      // 备用 bq2597x 母线节点: bus_current 单位 mA(非µA), 快充阶段可读
+      busA=Math.abs(vcurRaw)/1000;
+      p=Math.round(vin/1000*busA);
+    } else {
+      // 都不可用时用电池侧功率兜底, 充电口电流按功率守恒反推
+      var bA=Math.abs(+S.CUR||0)/1000000, bV=(+S.BVOLT||0)/1000000;
+      p=(bV>3&&bA>0)?Math.round(bV*bA):+(S.HPWR||0);
+      busA=(p>0)?(p*1000/(uv>1000?uv/1000:(vin>1000?vin:5000))):0;
+    }
+    var chg=(S.CHG==='Charging');
+    var soc=+S.SOC; if(!isFinite(soc)||soc<0||soc>100) soc=0;
+    $('socBig').textContent=(S.SOC!=null&&S.SOC!=='')?S.SOC:'--';
+    var circ=364.4;
+    $('ringArc').style.strokeDasharray=((soc/100)*circ).toFixed(1)+' '+circ;
+    $('pwr').textContent=(chg||p>0)?(p>0?Math.round(p):0):'--';
+    $('temp').textContent=(S.TEMP!=null&&S.TEMP!=='')?S.TEMP:'--';
+    var pk=0, scur=String(S.SESS_CUR||'');
+    if(chg&&scur){ var sp=scur.split('|'); pk=+(sp[3]||0); }
+    $('pPeak').textContent=pk>0?Math.round(pk):'--';
+    $('curA').textContent=busA>0?busA.toFixed(1):'--';
+
+    var lex=CFG.LEX_T||55;
+    var t=+S.TEMP||0;
+    $('tleft').textContent=chg?('距 '+lex+'℃ 过热保护还有 '+Math.max(0,lex-t)+'℃'):('温度进度 · 过热保护线 '+lex+'℃');
+    $('trange').textContent=((S.TEMP!=null&&S.TEMP!=='')?S.TEMP:'--')+' / '+lex+'℃';
+    var sb=$('sbar');
+    sb.style.width=Math.max(0,Math.min(100,(t/lex)*100)).toFixed(1)+'%';
+    sb.style.background=(t>=lex)?'var(--red)':((t>=lex-5)?'var(--amber)':'linear-gradient(90deg,#3ddc84,#4da3ff)');
+
+    var info=stateInfo();
+    $('stMain').textContent=info.name;
+    $('stMain').style.color=info.color;
+    $('stSub').textContent=info.desc;
+    $('dot').className='sdot '+info.dot;
+    var eta=info.eta;
+    if(chg && info.dot==='green'){
+      var rt=+S.RT||0;
+      if(S.HSTATE==='taper') eta='高电量缓冲';
+      else if(soc>=100) eta='已充满';
+      else if(rt>0&&rt<900) eta='约 '+fmtEta(rt)+' 充满';
+    }
+    $('eta').textContent=eta;
+  }
+
+  function renderPresets(){
+    var pk=presetNo(), nm=presetName(pk);
+    $('presetPill').textContent=nm+'模式';
+    $('presetNow').textContent=pk?('当前：'+nm):'当前：自定义';
+    Array.prototype.forEach.call(document.querySelectorAll('#presets .p'),function(el){
+      var on=(+el.getAttribute('data-p'))===pk;
+      el.classList.toggle('on',on);
+      var c=el.querySelector('.cur'); if(c) c.remove();
+      if(on){ var d=document.createElement('div'); d.className='cur'; d.textContent='当前'; el.insertBefore(d,el.firstChild); }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#presetSeg span'),function(el){
+      el.classList.toggle('on',(+el.getAttribute('data-p'))===pk);
+    });
+    var descMap={
+      1:'档位整体 +2℃、过热线 56℃；缓冲起点 95% / 缓冲电流 4A。适合急着补电。',
+      2:'默认档位：满血 ≤42℃、过热 ≥55℃；缓冲起点 90% / 缓冲电流 3.5A。日常推荐。',
+      3:'整体 -2℃、过热 52℃，满血电流降到 10A；缓冲起点 85% / 缓冲电流 2.5A。更护电池。',
+      0:'当前为自定义参数；可在下方「档位与限流」中单独调整，点任意预设可恢复整套方案。'
+    };
+    if($('presetDesc')) $('presetDesc').textContent=descMap[pk]||descMap[0];
+  }
+
+  function cfgFlag(k){ if(CFG[k]!=null) return +CFG[k]; return (k==='NOTIFY_TAPER'||k==='NOTIFY_FULL')?1:0; }
+  function updateSettingsDom(){
+    $('sumTemp').textContent=(CFG.L1_T!=null&&CFG.LEX_T!=null)?(CFG.L1_T+'–'+CFG.LEX_T+'℃'):'—';
+    $('sumCur').textContent=(CFG.C1!=null&&CFG.CEXT!=null)?(aTxt('C1')+'→'+aTxt('CEXT')+'A'):'—';
+    $('sumBeh').textContent=(CFG.SPORT_MODE!=null?((CFG.SPORT_MODE===1)?'开':'关'):'—')+' · '+(CFG.SOC_TAPER!=null?CFG.SOC_TAPER:'—')+'%';
+    $('sumPoll').textContent=(CFG.LOOP_ACTIVE!=null?CFG.LOOP_ACTIVE:'—')+'s / '+(CFG.LOOP_IDLE!=null?CFG.LOOP_IDLE:'—')+'s';
+    if($('sportDesc')) $('sportDesc').textContent='温度 ≤ '+(CFG.L2_T!=null?CFG.L2_T:'—')+'℃ 时自动开启';
+    var sp=$('swSport'), nf=$('swNotify'), tp=$('swTaperNotify'), fl=$('swFullNotify');
+    function setSw(el,on){ if(!el) return; el.classList.toggle('on',on); el.setAttribute('aria-checked',on?'true':'false'); var rw=el.closest?el.closest('.togrow'):null; if(rw) rw.setAttribute('aria-checked',on?'true':'false'); }
+    setSw(sp,CFG.SPORT_MODE===1); setSw(nf,CFG.NOTIFY===1);
+    setSw(tp,cfgFlag('NOTIFY_TAPER')===1); setSw(fl,cfgFlag('NOTIFY_FULL')===1);
+    if(!UI.dragging){
+      var v=CFG.SOC_TAPER==null?0:Math.max(0,Math.min(100,+CFG.SOC_TAPER));
+      $('slTaperFill').style.width=v+'%'; $('slTaperKnob').style.left=v+'%';
+      $('slTaperVal').textContent=v<=0?'关闭':v+'%';
+    }
+  }
+  function renderCfg(){ renderPresets(); updateSettingsDom(); }
+
+  function render(){
+    renderHero();
+    renderBattery();
+    renderChargeInfo();
+    updateSettingsDom();
+    renderSessionNow();
+  }
+
+  function renderBattery(){
+    if(!$('bHealth')) return;
+    var soh=(S.SOH!=null&&S.SOH!=='')?+S.SOH:null;
+    var bh=$('bHealth');
+    bh.textContent=soh!=null?String(soh):'--';
+    bh.style.color=soh==null?'var(--sub)':(soh>=90?'var(--green)':(soh>=80?'var(--amber)':'var(--red)'));
+    var full=+S.BFULL||0, design=+S.BDESIGN||0;
+    var socNow=(S.SOC!=null&&S.SOC!=='')?+S.SOC:null;
+    var remain=(S.BREMAIN!=null&&S.BREMAIN!=='')?+S.BREMAIN:null;
+    if((remain==null||!isFinite(remain))&&full&&socNow!=null) remain=full*socNow/100;
+    var capTxt=(remain!=null&&isFinite(remain)?Math.round(remain/1000)+' / ':'-- / ')+(full?Math.round(full/1000)+' mAh':'--');
+    if(socNow!=null) capTxt+=' · '+Math.max(0,Math.min(100,Math.round(socNow)))+'%';
+    $('bCap').textContent=capTxt;
+    $('bCapBar').style.width=(full&&remain!=null&&isFinite(remain)?Math.max(0,Math.min(100,remain/full*100)):0).toFixed(1)+'%';
+    $('bCycle').textContent=(S.CYCLE!=null&&S.CYCLE!=='')?(S.CYCLE+' 次'):'--';
+    var bv=+S.BVOLT||0;
+    $('bVolt').textContent=bv>0?(bv/1e6).toFixed(2)+' V':'--';
+    var cur=+S.CUR;
+    if(S.CUR!=null&&S.CUR!==''&&isFinite(cur)){
+      if(Math.abs(cur)<5000){ $('bCur').textContent='0.00A'; $('bCur').style.color=''; }
+      else if(cur>0){ $('bCur').textContent='充电+'+Math.abs(cur/1e6).toFixed(2)+'A'; $('bCur').style.color='var(--green)'; }
+      else { $('bCur').textContent='放电-'+Math.abs(cur/1e6).toFixed(2)+'A'; $('bCur').style.color='var(--sub)'; }
+    } else { $('bCur').textContent='--'; $('bCur').style.color=''; }
+    var vmax=+S.BVMAX||0;
+    $('bVmax').textContent=vmax>0?(vmax/1e6).toFixed(2)+' V':'--';
+    var rtMap={SDP:'电脑 USB',CDP:'充电 USB',DCP:'普通充电头',PD:'PD 快充',QC:'QC 快充',Wireless:'无线充电'};
+    $('bType').textContent=rtMap[S.RTYPE]||S.RTYPE||'—';
+    var ret=(full&&design)?(full/design*100).toFixed(1)+'%':'--';
+    $('bNote').textContent='容量保持率 '+ret+'（满电估算/设计）· SOH '+(S.SOH!=null?S.SOH+'%':'--')+' · 健康状态 '+(S.BHEALTH||'--')+' · 设计容量 '+((design?Math.round(design/1000)+' mAh':'--'))+'（固定）';
+  }
+
+  function renderChargeInfo(){
+    if(!$('iProto')) return;
+    function aStr(v){var n=+v; return n>0?(n/1e6).toFixed(2)+' A':'--';}
+    function tStr(v){var n=+v; return n>0?(n/1000).toFixed(1)+'℃':'--';}
+    $('eSic').textContent=aStr(S.ESIC);
+    $('eS0').textContent=tStr(S.EVT);
+    $('eQt').textContent=tStr(S.EQT);
+    $('eCt').textContent=tStr(S.ECT);
+    var rtMap={SDP:'电脑 USB',CDP:'充电 USB',DCP:'普通充电头',PD:'PD 快充',QC:'QC 快充',Wireless:'无线充电'};
+    var proto=rtMap[S.RTYPE]||S.RTYPE||'--';
+    var neg=(((+S.QC>0)||S.PD==='1')?'快充已协商':((S.QC==='0'&&S.PD!=='1')?'未触发快充':''));
+    $('iProto').textContent=proto+(neg?' · '+neg:'');
+    var cccTxt=(S.CCC!=null&&S.CCC!=='')?((+S.CCC/1e6).toFixed(2)+' A'):'--';
+    if(S.HSTATE==='taper' && (+S.SOC>=99)) cccTxt+=' · 内核涓流';
+    else if(S.CHG==='Full') cccTxt+=' · 已充满';
+    $('iCcc').textContent=cccTxt;
+    var dm=$('iDaemon');
+    var now=+S.NOW||0, hbAge=S.HB?Math.max(0,now-(+S.HB)):999;
+    if(S.DIS==='1'){ dm.textContent='已停用'; dm.style.color='var(--sub)'; }
+    else if(S.DAEMON==='0'){ dm.textContent='未运行'; dm.style.color='var(--red)'; }
+    else if(S.DAEMON&&+S.DAEMON>0){
+      if(hbAge>Math.max(15,((CFG.LOOP_IDLE||10)*3)+5)){ dm.textContent='运行中 · 心跳超时'; dm.style.color='var(--red)'; }
+      else { dm.textContent='运行中 · 心跳 '+hbAge+' 秒前'; dm.style.color='var(--green)'; }
+    } else { dm.textContent='--'; dm.style.color='var(--sub)'; }
+  }
+
+  function renderSessionNow(){
+    var card=$('sessNowCard'); if(!card) return;
+    var raw=String(S.SESS_CUR||''), chg=(S.CHG==='Charging');
+    if(!raw||!chg){ card.hidden=true; return; }
+    var a=raw.split('|'); if(a.length<4){ card.hidden=true; return; }
+    card.hidden=false;
+    var t0=parseTs(a[0]);
+    var now=+S.NOW||Math.floor(Date.now()/1000);
+    var soc0=+a[2]||0, soc1=(S.SOC!=null&&S.SOC!=='')?+S.SOC:soc0, pk=+a[3]||0;
+    var trickle=(soc1>=100&&soc1-soc0<=0);
+    $('sessNowSub').textContent=trickle?('涓流保养 · '+a[1]+' 开始'):(a[0].slice(0,5)+' '+a[1]+' 开始 · 进行中');
+    $('sessS0').textContent=soc0+'%';
+    $('sessS1').textContent=soc1+'%';
+    $('sessPk').textContent=(pk>0?Math.round(pk):'--')+'W';
+    $('sessDur').textContent=(t0>0&&now>t0)?fmtShort(now-t0):'--';
+    var prev='', arr=(S._sessions||'').trim().split('\n').filter(Boolean);
+    for(var pi=arr.length-1; pi>=0; pi--){
+      var la=arr[pi].split('|'); if(la.length<7 || la[0].slice(0,5)==='01-01') continue;
+      var pd=parseTs(la[1])-parseTs(la[0]); var pg=(+la[5]||0)-(+la[4]||0);
+      if(pg<=0 && (+la[5]||0)>=100) continue;
+      prev='上次：'+la[0].slice(0,11)+'–'+la[1].slice(6,11)+' · '+fmtShort(pd>0?pd:0)+' · '+(pg>=0?'+':'')+pg+'%（'+la[4]+'→'+la[5]+'%）';
+      break;
+    }
+    if($('sessPrev')) $('sessPrev').textContent=prev||'暂无已结束的充电记录';
+  }
+
+  function switchTab(tab){
+    UI.tab=tab;
+    ['overview','chart','stats','settings'].forEach(function(t){ $('page-'+t).hidden=(t!==tab); });
+    Array.prototype.forEach.call(document.querySelectorAll('.nav .nv'),function(el){
+      el.classList.toggle('on',el.getAttribute('data-tab')===tab);
+    });
+    window.scrollTo(0,0);
+    if(tab==='chart') loadChart();
+    if(tab==='stats') renderStats();
+    if(tab==='settings') updateSettingsDom();
+  }
+
+  // ---------- 图表 ----------
+  function parseTs(s){
+    var m=String(s||'').match(/(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/); if(!m) return 0;
+    var now=new Date(), mon=+m[1]-1, yr=now.getFullYear();
+    if(mon-now.getMonth()>6) yr--;
+    return new Date(yr,mon,+m[2],+m[3],+m[4],+m[5]).getTime()/1000;
+  }
+  function loadChart(){
+    return exec('tail -120 '+M+'/data/history.log 2>/dev/null').then(function(r){
+      var lines=(r.stdout||'').trim().split('\n').filter(function(x){return x.indexOf('|')>=0;});
+      var pts=lines.map(function(l){var a=l.split('|'); return {t:+a[1]||0,p:+a[2]||0,c:(+a[5]||0)/1e6,h:a[0]||'',s:a[7]==='1'?1:0};});
+      S._hist=pts;
+      drawChart('chartBig',pts,true);
+      renderChartStats(pts);
+      if($('bigRange')) $('bigRange').textContent='最近 '+(pts.length||0)+' 点 / 120';
+    });
+  }
+  function drawChart(id,pts,big){
+    var svg=$(id); if(!svg) return;
+    var W=340, H=big?190:112;
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);
+    if(!pts.length){
+      svg.innerHTML='<text x="170" y="'+(H/2)+'" fill="#5c6b82" font-size="11" text-anchor="middle">暂无数据（开始充电后记录）</text>';
+      setChartLabels(big,'','','','');
+      return;
+    }
+    var mxP=0,mxT=0; pts.forEach(function(p){ if(p.p>mxP) mxP=p.p; if(p.t>mxT) mxT=p.t; });
+    var maxP=Math.max(60,Math.ceil(mxP/10)*10);
+    var maxT=Math.max(55,mxT+5);
+    var padT=big?14:8, padB=big?18:12;
+    function hSec(h){var m=/^(\d\d):(\d\d):(\d\d)$/.exec(h||''); return m?(+m[1]*3600+ +m[2]*60+ +m[3]):0;}
+    var times=[], off=0, prevS=-1;
+    pts.forEach(function(p){
+      var sec=hSec(p.h);
+      if(sec<=0){ sec=prevS>=0?prevS+1:0; }
+      else if(prevS>=0 && sec<prevS-43200){ off+=86400; }
+      prevS=sec; p._t=sec+off; times.push(p._t);
+    });
+    var t0=times[0], tSpan=(times[times.length-1]||t0)-t0;
+    function X(i){
+      if(pts.length<2) return W/2;
+      var f=(tSpan>0)?(times[i]-t0)/tSpan:(i/(pts.length-1));
+      f=Math.max(0,Math.min(1,f)); pts[i]._xn=f;
+      return 4+f*(W-8);
+    }
+    function YP(v){return +(H-padB-(v/maxP)*(H-padT-padB)).toFixed(1);}
+    function YT(v){return +(H-padB-(v/maxT)*(H-padT-padB)).toFixed(1);}
+    var grid='';
+    var gl=big?4:3;
+    for(var gi=0;gi<gl;gi++){
+      var gy=+(padT+gi*((H-padT-padB)/(gl-1))).toFixed(1);
+      grid+='<line x1="0" y1="'+gy+'" x2="'+W+'" y2="'+gy+'" stroke="#1f2b40" stroke-width="0.7" vector-effect="non-scaling-stroke"/>';
+    }
+    if(big){
+      for(var vx=1;vx<4;vx++){
+        grid+='<line x1="'+(W*vx/4).toFixed(1)+'" y1="'+padT+'" x2="'+(W*vx/4).toFixed(1)+'" y2="'+(H-padB)+'" stroke="#182233" stroke-width="0.7" vector-effect="non-scaling-stroke"/>';
+      }
+    }
+    var gid='pg_'+id;
+    var defs='<defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc14d" stop-opacity="0.22"/><stop offset="1" stop-color="#ffc14d" stop-opacity="0"/></linearGradient></defs>';
+    var area='M'+X(0).toFixed(1)+' '+(H-padB+2)+' ';
+    for(var i=0;i<pts.length;i++) area+='L'+X(i).toFixed(1)+' '+YP(pts[i].p)+' ';
+    area+='L'+X(pts.length-1).toFixed(1)+' '+(H-padB+2)+' Z';
+    var areaPath='<path d="'+area+'" fill="url(#'+gid+')" stroke="none"/>';
+    var runs=[], cs=pts[0].s, st=0;
+    for(var j=1;j<pts.length;j++){ if(pts[j].s!==cs){ runs.push({s:cs,a:st,b:j-1}); cs=pts[j].s; st=j; } }
+    runs.push({s:cs,a:st,b:pts.length-1});
+    var sw=big?2.4:2;
+    var power='';
+    runs.forEach(function(rn){
+      if(rn.a===rn.b){
+        power+='<circle cx="'+X(rn.a).toFixed(1)+'" cy="'+YP(pts[rn.a].p)+'" r="'+(big?2.2:1.8)+'" fill="'+(rn.s===1?'#ffc14d':'#3ddc84')+'"/>';
+        return;
+      }
+      var d='';
+      for(var k=rn.a;k<=rn.b;k++) d+=(k===rn.a?'M':'L')+X(k).toFixed(1)+' '+YP(pts[k].p)+' ';
+      power+='<path d="'+d+'" fill="none" stroke="'+(rn.s===1?'#ffc14d':'#3ddc84')+'" stroke-width="'+sw+'" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    });
+    var pd=''; pts.forEach(function(p,i){ pd+=(i?'L':'M')+X(i).toFixed(1)+' '+YT(p.t)+' '; });
+    var tempPath='<path d="'+pd+'" fill="none" stroke="#4da3ff" stroke-width="'+(big?2.2:1.8)+'" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    var last=pts.length-1;
+    var dots='<circle cx="'+X(last).toFixed(1)+'" cy="'+YP(pts[last].p)+'" r="'+(big?3.4:2.6)+'" fill="#ffc14d"/>'
+           + '<circle cx="'+X(last).toFixed(1)+'" cy="'+YT(pts[last].t)+'" r="'+(big?3.4:2.6)+'" fill="#4da3ff"/>';
+    svg.innerHTML=defs+grid+areaPath+power+tempPath+dots;
+    setChartLabels(big,maxP+'W',maxT+'℃',pts[0].h,pts[last].h);
+    if(big && $('bigTmid')) $('bigTmid').textContent=pts[Math.floor((pts.length-1)/2)].h;
+  }
+  function setChartLabels(big,a,b,c,d){
+    var p=big?'big':'ov';
+    var e1=$(p+'MaxP'), e2=$(p+'MaxT'), e3=$(p+'T0'), e4=$(p+'T1');
+    if(e1) e1.textContent=a; if(e2) e2.textContent=b; if(e3) e3.textContent=c; if(e4) e4.textContent=d;
+  }
+  function bindChartTip(){
+    var wrap=$('chartBigWrap'), tip=$('chartTip'), mark=$('chartMark');
+    if(!wrap||!tip||!mark) return;
+    function showAt(cx){
+      var pts=S._hist; if(!pts||!pts.length) return;
+      var r=wrap.getBoundingClientRect(); if(!r.width) return;
+      var x=Math.max(4,Math.min(r.width-4,cx-r.left));
+      var frac=(x-4)/Math.max(1,r.width-8);
+      var best=0,bd=1e9;
+      pts.forEach(function(p,i){ var xn=(p._xn!=null?p._xn:(pts.length>1?i/(pts.length-1):0.5)); var d=Math.abs(xn-frac); if(d<bd){bd=d;best=i;} });
+      var p=pts[best], xn=(p._xn!=null?p._xn:(pts.length>1?best/(pts.length-1):0.5));
+      var px=4+xn*(r.width-8);
+      mark.style.display='block'; mark.style.left=px.toFixed(1)+'px';
+      tip.innerHTML='<b>'+esc(p.h)+'</b> · '+(p.s?'亮屏':'熄屏')
+        +'<br><span class="ck">功率</span> '+Math.round(p.p)+' W<br><span class="ck">温度</span> '+Math.round(p.t)+' ℃<br><span class="ck">档流</span> '+(+p.c||0).toFixed(1)+' A';
+      tip.style.display='block';
+      var tw=tip.offsetWidth||130;
+      var left=px+12; if(left+tw>r.width-4) left=Math.max(4,px-tw-12);
+      tip.style.left=left.toFixed(1)+'px';
+    }
+    function hide(){ tip.style.display='none'; mark.style.display='none'; }
+    var down=false;
+    wrap.addEventListener('pointerdown',function(e){
+      if(!S._hist||!S._hist.length) return;
+      down=true; clearTimeout(wrap._t); showAt(e.clientX);
+      try{ wrap.setPointerCapture(e.pointerId); }catch(x){}
+    });
+    wrap.addEventListener('pointermove',function(e){ if(down){ clearTimeout(wrap._t); showAt(e.clientX); } });
+    function up(){ if(!down) return; down=false; clearTimeout(wrap._t); wrap._t=setTimeout(hide,2600); }
+    wrap.addEventListener('pointerup',up);
+    wrap.addEventListener('pointercancel',function(){ down=false; hide(); });
+  }
+  function renderChartStats(pts){
+    var box=$('chartStats'); if(!box) return;
+    if(!pts||!pts.length){ box.innerHTML='<div class="empty" style="grid-column:1/-1">暂无趋势数据</div>'; return; }
+    var mp=0,mt=0; pts.forEach(function(p){ if(p.p>mp) mp=p.p; if(p.t>mt) mt=p.t; });
+    var last=pts[pts.length-1];
+    box.innerHTML='<div><em>记录点</em><b>'+pts.length+'</b></div>'
+      +'<div><em>窗口峰值</em><b class="amber">'+Math.round(mp)+' W</b></div>'
+      +'<div><em>最高温度</em><b class="green">'+Math.round(mt)+' ℃</b></div>'
+      +'<div><em>最新档流</em><b class="blue">'+(+last.c||0).toFixed(1)+' A</b></div>';
+  }
+
+  // ---------- 统计 ----------
+  var STAT_NAMES={cool:'满血充电',warm:'中间档',hot:'高温档',veryhot:'强限流',extreme:'过热保护',taper:'高电量缓冲',idle:'未充电',nodata:'温度失据',paused:'已暂停'};
+  var STAT_COLORS={cool:'#35d07f',warm:'#4ec98b',hot:'#4fa8c9',veryhot:'#c4b5fd',extreme:'#ff6b5e',taper:'#ffc14d',idle:'#5f6d7e',nodata:'#8b9aae',paused:'#5f6d7e'};
+  var STAT_ORDER=['cool','warm','taper','hot','veryhot','extreme','idle','nodata','paused'];
+  function kindOf(gain,soc1){ if(gain>=15||(soc1>=100&&gain>=5)) return 'full'; if(gain>=3) return 'top'; if(soc1>=100&&gain<=0) return 'trickle'; return 'trivial'; }
+
+  function parseSessions(raw){
+    var sess=[], cur=null;
+    function ts(s){
+      var m=String(s||'').match(/(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/); if(!m)return 0;
+      var now=new Date(), mon=+m[1]-1, yr=now.getFullYear();
+      if(mon-now.getMonth()>6) yr--;
+      return new Date(yr,mon,+m[2],+m[3],+m[4],+m[5]).getTime()/1000;
+    }
+    function hhmm(s){ var m=String(s||'').match(/(\d\d:\d\d):\d\d/); return m?m[1]:s; }
+    var archive=(S._sessions||'').trim().split('\n').filter(Boolean);
+    if(archive.length){
+      archive.forEach(function(l){
+        var a=l.split('|'); if(a.length<7)return;
+        if(a[0].slice(0,5)==='01-01')return;
+        var gain=(+a[5]||0)-(+a[4]||0);
+        var t0=ts(a[0]),t1=ts(a[1]);
+        sess.push({t0:t0,t1:t1,dur:t1?Math.max(0,t1-t0):0,d:a[0].slice(0,5),s0:a[0].slice(6),h0:a[2],
+          h1:a[3],soc0:+a[4]||0,soc1:+a[5]||0,pk:+a[6]||0,gain:gain,
+          kind:kindOf(gain,+a[5]||0),live:false});
+      });
+      var curRaw=String(S.SESS_CUR||'');
+      if(curRaw && S.CHG==='Charging'){
+        var cc=curRaw.split('|');
+        if(cc.length>=4 && cc[0].slice(0,5)!=='01-01'){
+          var ct0=ts(cc[0]), cs0=+cc[2]||0, cs1=+(S.SOC||cc[2])||0, cg=cs1-cs0;
+          sess.push({t0:ct0,t1:0,dur:0,d:cc[0].slice(0,5),s0:cc[0].slice(6),h0:cc[1],h1:'',
+            soc0:cs0,soc1:cs1,pk:+cc[3]||0,gain:cg,
+            kind:kindOf(cg,cs1),live:true});
+        }
+      }
+      return sess.reverse();
+    }
+    var lines=(raw||'').split('\n');
+    lines.forEach(function(l){
+      var m=l.match(/^(\d\d-\d\d \d\d:\d\d:\d\d) state: (\w+) -> (\w+) \(soc=(\d+)%.*?power=(\d+)W\)/);
+      if(!m || m[1].slice(0,5)==='01-01') return;
+      var from=m[2], to=m[3], soc=+m[4], pw=+m[5], t=ts(m[1]);
+      if(from==='idle'&&to!=='idle'){
+        cur={t0:t,d:m[1].slice(0,5),s0:m[1].slice(6),h0:hhmm(m[1]),soc0:soc,pk:pw,t1:0,h1:'',soc1:soc};
+        sess.push(cur);
+      } else if(from!=='idle'&&to==='idle'&&cur&&!cur.t1){
+        cur.t1=t; cur.h1=hhmm(m[1]); cur.soc1=soc; if(pw>cur.pk)cur.pk=pw; cur=null;
+      } else if(cur&&pw>cur.pk){ cur.pk=pw; }
+    });
+    var hist=S._hist||[];
+    sess.forEach(function(s){
+      s.dur=s.t1?Math.max(0,s.t1-s.t0):0; s.live=!s.t1;
+      var mx=0;
+      function h2s(x){ var m=/^(\d\d):(\d\d)/.exec(x||''); return m?(+m[1]*3600+ +m[2]*60):0; }
+      var t0=h2s(s.h0), t1=s.h1?h2s(s.h1):0;
+      var crossMidnight = t1>0 && t1<t0;
+      hist.forEach(function(pt){
+        var th=h2s(pt.h);
+        var inSession = crossMidnight ? (th>=t0 || th<=t1) : (th>=t0 && (!s.h1 || th<=t1));
+        if(inSession && pt.p>mx) mx=pt.p;
+      });
+      if(mx>s.pk) s.pk=mx;
+      s.gain=s.soc1-s.soc0;
+      s.kind=kindOf(s.gain,s.soc1);
+    });
+    return sess.reverse();
+  }
+
+  function renderSessions(){
+    var all=parseSessions(S._log||''), box=$('statsBox');
+    if(!all.length){ box.innerHTML='<div class="empty">暂无充电记录</div>'; return; }
+    var asc=all.slice().reverse();
+    for(var i=1;i<asc.length;i++){
+      var gap=asc[i].t0-(asc[i-1].t1||asc[i-1].t0);
+      asc[i].rest=gap>0?gap:0;
+    }
+    var desc=asc.reverse();
+    var nowSec=(+S.NOW||Date.now()/1000);
+    function durOf(s){return s.live?(Math.max(0,nowSec-s.t0)):s.dur;}
+    function cnt(list){var f=0,t=0,v=0,tr=0,dur=0;
+      list.forEach(function(s){dur+=durOf(s);var k=s.kind||'top';if(k==='full')f++;else if(k==='trivial')v++;else if(k==='trickle')tr++;else t++;});
+      return {f:f,t:t,v:v,tr:tr,dur:dur};}
+    var day=(S.DAY||'').slice(4,6)+'-'+(S.DAY||'').slice(6,8);
+    var today=desc.filter(function(s){return s.d===day;});
+    var scope=today.length?today:desc, c=cnt(scope);
+    var sum=(today.length?'今日 ':'近期 ')+scope.length+' 次 · 满充 '+c.f+' / 补电 '+c.t+' / 轻插 '+c.v+(c.tr?' / 涓流 '+c.tr:'')+' · 共 '+fmtShort(c.dur);
+    var pkN=0,pkSum=0,gainSum=0;
+    scope.forEach(function(s){ if(s.pk>0){pkN++;pkSum+=s.pk;} if(s.gain>0) gainSum+=s.gain; });
+    var avgPk=pkN?Math.round(pkSum/pkN):0;
+    var metrics='<div class="cgrid" style="margin:0 0 10px">'
+      +'<div><em>充电次数</em><b>'+scope.length+'</b></div>'
+      +'<div><em>累计时长</em><b>'+fmtShort(c.dur)+'</b></div>'
+      +'<div><em>平均峰值</em><b>'+(avgPk?avgPk+' W':'--')+'</b></div>'
+      +'<div><em>累计充入</em><b>+'+Math.max(0,Math.round(gainSum))+'%</b></div></div>';
+
+    var groups=[], gmap={};
+    desc.forEach(function(s){ if(!gmap[s.d]){gmap[s.d]=[];groups.push(s.d);} gmap[s.d].push(s); });
+    var expanded=!!S._sessExpand, h='<div class="statsum">'+sum+'</div>'+metrics;
+    groups.forEach(function(dk,gi){
+      var list=gmap[dk], gc=cnt(list);
+      h+='<div class="dgroup"><div class="dhead">'+esc(dk)+' · '+list.length+' 次 / '+fmtShort(gc.dur)+' / 满充 '+gc.f+'</div>';
+      var cap=expanded?list.length:(gi===0?list.length:2);
+      list.slice(0,cap).forEach(function(s){
+        var k=s.kind||'top';
+        var tagTxt=k==='full'?'满充':(k==='trivial'?'轻插':(k==='trickle'?'涓流':'补电'));
+        var durTxt=s.live?('进行中 · '+fmtShort(durOf(s))):fmtShort(s.dur);
+        var gainTxt=(s.gain>0?'+':'')+s.gain+'%（'+s.soc0+'→'+s.soc1+'）';
+        h+='<div class="sitem">'
+          +'<div class="srow1"><span class="stime">'+esc(s.h0)+'→'+(s.live?'<span class="live">充电中</span>':esc(s.h1))+'</span>'
+          +'<span class="stag '+k+'">'+tagTxt+'</span>'
+          +'<span class="sdur">'+durTxt+'</span></div>'
+          +'<div class="srow2"><span>'+gainTxt+(s.pk?' · 峰值 '+Math.round(s.pk)+'W':'')+'</span>'
+          +(s.rest?'<span>歇 '+fmtShort(s.rest)+'</span>':'')+'</div></div>';
+      });
+      if(!expanded && list.length>cap) h+='<div class="expandmore">…另有 '+(list.length-cap)+' 次</div>';
+      h+='</div>';
+    });
+    if(desc.length>5) h+='<div class="expand" id="sessMore">'+(expanded?'收起':'展开全部 '+desc.length+' 次')+'</div>';
+    box.innerHTML=h;
+    var mb=$('sessMore');
+    if(mb) mb.addEventListener('click',function(){ S._sessExpand=!S._sessExpand; renderSessions(); });
+  }
+
+  function renderDaily(){
+    var box=$('dailyChart'); if(!box) return;
+    var all=parseSessions(S._log||'');
+    var nowSec=+S.NOW||Math.floor(Date.now()/1000);
+    var y,m,d;
+    if(S.DAY&&String(S.DAY).length===8){ y=+String(S.DAY).slice(0,4); m=+String(S.DAY).slice(4,6)-1; d=+String(S.DAY).slice(6,8); }
+    else { var dt=new Date(); y=dt.getFullYear(); m=dt.getMonth(); d=dt.getDate(); }
+    var days=[], map={};
+    for(var i=6;i>=0;i--){
+      var dd=new Date(y,m,d-i); var mm=('0'+(dd.getMonth()+1)).slice(-2), da=('0'+dd.getDate()).slice(-2);
+      var key=mm+'-'+da; var o={key:key,count:0,dur:0,gain:0}; days.push(o); map[key]=o;
+    }
+    all.forEach(function(s){
+      var o=map[s.d]; if(!o) return;
+      var du=s.live?Math.max(0,nowSec-s.t0):s.dur; if(!(du>=0)) du=0;
+      o.count++; o.dur+=du; if(s.gain>0) o.gain+=s.gain;
+    });
+    var totC=0,totD=0,totG=0,maxD=1;
+    days.forEach(function(o){ totC+=o.count; totD+=o.dur; totG+=o.gain; if(o.dur>maxD) maxD=o.dur; });
+    function durLbl(sec){ if(sec<=0) return '0'; if(sec<3600) return Math.max(1,Math.round(sec/60))+'分'; return (sec/3600).toFixed(sec>=36000?0:1)+'时'; }
+    box.innerHTML=days.map(function(o){
+      var hp=o.count?Math.max(6,Math.round(o.dur/maxD*100)):2;
+      return '<div class="dcol" title="'+o.key+'：'+o.count+' 次 · '+fmtShort(o.dur)+' · +'+Math.round(o.gain)+'%">'
+        +'<b>'+(o.count?o.count+'次':'')+'</b>'
+        +'<div class="dbars"><i style="height:'+hp+'%;'+(o.count?'':'opacity:.25')+'"></i></div>'
+        +'<span>'+durLbl(o.dur)+'</span><em>'+o.key+'</em></div>';
+    }).join('');
+    if($('dailySum')) $('dailySum').textContent='近7天 '+totC+' 次 · 共 '+fmtShort(totD)+' · +'+Math.round(totG)+'%';
+  }
+
+  function renderStats(){
+    if(!S._statMode) S._statMode='sessions';
+    renderDaily();
+    Array.prototype.forEach.call(document.querySelectorAll('.stabs span'),function(el){
+      el.classList.toggle('on',el.getAttribute('data-mode')===S._statMode);
+    });
+    if(S._statMode==='sessions'){ renderSessions(); return; }
+    var box=$('statsBox');
+    var src=S._statMode==='total'?(S._total||''):(S._stats||'');
+    var rows={};
+    src.trim().split('\n').filter(Boolean).forEach(function(l){var a=l.split('=');if(a.length===2)rows[a[0]]=+a[1]||0;});
+    var keys=STAT_ORDER.filter(function(k){return rows[k]>0;});
+    Object.keys(rows).forEach(function(k){ if(STAT_ORDER.indexOf(k)<0&&rows[k]>0)keys.push(k); });
+    var tot=0; keys.forEach(function(k){tot+=rows[k];});
+    if(!tot){ box.innerHTML='<div class="empty">暂无数据</div>'; return; }
+    var bar=''; keys.forEach(function(k){ bar+='<i style="width:'+(rows[k]/tot*100).toFixed(1)+'%;background:'+(STAT_COLORS[k]||'#5f6d7e')+'" title="'+(STAT_NAMES[k]||k)+'"></i>'; });
+    var h='<div class="statsum">共 '+fmtDur(tot)+'</div><div class="stbar">'+bar+'</div>';
+    keys.forEach(function(k){
+      var pct=Math.round(rows[k]/tot*100);
+      h+='<div class="strow"><span class="l"><i style="background:'+(STAT_COLORS[k]||'#5f6d7e')+'"></i>'+(STAT_NAMES[k]||esc(k))+'</span><b>'+fmtDur(rows[k])+' · '+pct+'%</b></div>';
+    });
+    box.innerHTML=h;
+  }
+
+  // ---------- 配置写入 / 预设 ----------
+  function cfgWrite(items,label){
+    for(var i=0;i<items.length;i++){
+      if(!/^[A-Z0-9_]+=\d+$/.test(items[i])){ toast('参数格式不合法'); return Promise.resolve(false); }
+    }
+    var cmd='C='+M+'/config; for kv in '+items.map(function(s){return '"'+s+'"';}).join(' ')+'; do k=${kv%%=*}; sed -i "s/^$k=.*/$kv/" $C || exit 1; grep -q "^$k=" $C || echo "$kv" >> $C || exit 1; done; exit 0';
+    return exec(cmd).then(function(){
+      // KernelSU WebUI 对该命令可能误报 errno=1(实际已写成功)，一律回读配置做最终校验
+      return readCfg().then(function(cfg){
+        if(!cfg){ toast('保存失败：读不到配置'); return false; }
+        for(var i=0;i<items.length;i++){
+          var eq=items[i].indexOf('='), k=items[i].slice(0,eq), v=Number(items[i].slice(eq+1));
+          if(cfg[k]!==v){ toast('保存失败：配置未生效'); return false; }
+        }
+        toast(label);
+        return true;
+      });
+    });
+  }
+  function setCfg(key,val,label){ return cfgWrite([key+'='+val,'PRESET=0'],(label||key)+' 已保存'); }
+  function applyPreset(n){
+    var A=1e6;
+    var v={1:{L1_T:44,L2_T:46,L3_T:48,L4_T:50,L5_T:52,LEX_T:56,
+             C1:15.6*A,C2:15.6*A,C3:12.5*A,C4:8*A,C5:5*A,CEX:2*A,CEXT:0.5*A,
+             SPORT_MODE:1,SOC_TAPER:95,SOC_TAPER_CCC:4*A,NOTIFY:1},
+           2:{L1_T:42,L2_T:44,L3_T:46,L4_T:48,L5_T:50,LEX_T:55,
+             C1:15.6*A,C2:12.5*A,C3:8*A,C4:5*A,C5:3*A,CEX:1.5*A,CEXT:0.3*A,
+             SPORT_MODE:1,SOC_TAPER:90,SOC_TAPER_CCC:3.5*A,NOTIFY:1},
+           3:{L1_T:40,L2_T:42,L3_T:44,L4_T:46,L5_T:48,LEX_T:52,
+             C1:10*A,C2:8*A,C3:6*A,C4:4*A,C5:2.5*A,CEX:1.2*A,CEXT:0.3*A,
+             SPORT_MODE:0,SOC_TAPER:85,SOC_TAPER_CCC:2.5*A,NOTIFY:1}}[n];
+    if(!v) return;
+    var kv={PRESET:n};
+    Object.keys(v).forEach(function(k){kv[k]=Math.round(v[k]);});
+    cfgWrite(Object.keys(kv).map(function(k){return k+'='+kv[k];}), ['','极限快充','均衡','护电池'][n]+' 已应用');
+  }
+
+  // ---------- 抽屉 / 表单 ----------
+  var SHEET_DEFS={
+    temp:{title:'档位温度',ro:false}, cur:{title:'档位电流',ro:false},
+    beh:{title:'行为与高电量',ro:false}, poll:{title:'轮询间隔',ro:false},
+    engine:{title:'引擎内部数据',ro:true}, log:{title:'运行日志',ro:true}
+  };
+  function numRow(k,label,sub,val,unit,min,max,step){
+    return '<div class="frow"><label>'+label+'<em>'+sub+'</em></label>'
+      +'<input data-k="'+k+'" type="number" inputmode="'+(String(step)==='1'?'numeric':'decimal')+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+(val==null?'':val)+'">'
+      +'<span class="unit">'+unit+'</span></div>';
+  }
+  function swRow(k,label,sub){
+    return '<div class="frow"><label>'+label+'<em>'+sub+'</em></label>'
+      +'<span class="sw'+(cfgFlag(k)===1?' on':'')+'" data-toggle="'+k+'"><i></i></span></div>';
+  }
+  function bindToggleIn(root){
+    Array.prototype.forEach.call(root.querySelectorAll('.sw[data-toggle]'),function(sw){
+      sw.addEventListener('click',function(){ sw.classList.toggle('on'); });
+    });
+  }
+  function openSheet(name){
+    var d=SHEET_DEFS[name]; if(!d) return;
+    UI.sheet=name;
+    $('sheetTitle').textContent=d.title;
+    $('sheetSave').style.display=d.ro?'none':'';
+    $('sheetX').textContent=d.ro?'关闭':'取消';
+    $('sheetCancel').textContent=d.ro?'关闭':'取消';
+    $('sheetActions').className='sheet-actions'+(d.ro?' single':'');
+    var body=$('sheetBody');
+    if(name==='temp'){
+      body.innerHTML='<div class="pgrid">'
+        +numRow('L1_T','满血 ≤','温度不高于此值：满血快充',CFG.L1_T,'℃',20,65,1)
+        +numRow('L2_T','档 1 ≤','升温到此值进入第 1 档',CFG.L2_T,'℃',20,65,1)
+        +numRow('L3_T','档 2 ≤','第 2 档（中速）',CFG.L3_T,'℃',20,65,1)
+        +numRow('L4_T','档 3 ≤','第 3 档（温和）',CFG.L4_T,'℃',20,65,1)
+        +numRow('L5_T','档 4 ≤','第 4 档（强限流前一档）',CFG.L5_T,'℃',20,65,1)
+        +numRow('LEX_T','过热 ≥','达到后 ccl=16 强限流，降 3℃ 恢复',CFG.LEX_T,'℃',20,65,1)
+        +'</div><div class="hint">六个温度会自动校正为递增；温度低于 20 或异常时会回退默认值。</div>';
+    } else if(name==='cur'){
+      body.innerHTML='<div class="pgrid">'
+        +numRow('C1','满血 A','第 0 档：温度安全时的 ccc 上限',aNum('C1'),'A',0.1,21,0.1)
+        +numRow('C2','档 1 A','第 1 档授权电流',aNum('C2'),'A',0.1,21,0.1)
+        +numRow('C3','档 2 A','第 2 档授权电流',aNum('C3'),'A',0.1,21,0.1)
+        +numRow('C4','档 3 A','第 3 档授权电流',aNum('C4'),'A',0.1,21,0.1)
+        +numRow('C5','档 4 A','第 4 档授权电流',aNum('C5'),'A',0.1,21,0.1)
+        +numRow('CEX','强限 A','第 5 档（veryhot）授权电流',aNum('CEX'),'A',0.1,21,0.1)
+        +numRow('CEXT','过热 A','extreme 时 ccc 锁底电流（配合 ccl=16）',aNum('CEXT'),'A',0.1,21,0.1)
+        +'</div><div class="hint">单位 A，内部按微安写入 constant_charge_current；所有档位都大于 0，不会出现 ccc=0 硬断充。</div>';
+    } else if(name==='beh'){
+      body.innerHTML='<div class="pgrid">'
+        +swRow('SPORT_MODE','运动快充','温度 ≤ '+(CFG.L2_T!=null?CFG.L2_T+'℃':'L2_T')+' 且非缓冲阶段时开启 sport')
+        +swRow('NOTIFY','过热通知','触发限流 / 过热时发系统通知')
+        +swRow('NOTIFY_TAPER','进入涓流提醒','电量到缓冲起点转小电流时推送')
+        +swRow('NOTIFY_FULL','充满提醒','充电跨到 100% 时推送一次')
+        +numRow('SOC_TAPER','缓冲起点','电量达到该值后钳到缓冲电流（0=关闭）',CFG.SOC_TAPER,'%',0,100,1)
+        +numRow('SOC_TAPER_CCC','缓冲电流','高电量阶段允许的 ccc',aNum('SOC_TAPER_CCC'),'A',0.1,21,0.1)
+        +numRow('LOOP_ACTIVE','充电轮询','充电时采样间隔',CFG.LOOP_ACTIVE,'s',1,60,1)
+        +numRow('LOOP_IDLE','待机轮询','未充电 / 异常时采样间隔',CFG.LOOP_IDLE,'s',1,60,1)
+        +'</div><div class="hint">改动约 3 秒后生效；缓冲开启时运动快充自动关闭。</div>';
+      bindToggleIn(body);
+    } else if(name==='poll'){
+      body.innerHTML='<div class="pgrid">'
+        +numRow('LOOP_ACTIVE','充电轮询','充电时的采样间隔',CFG.LOOP_ACTIVE,'s',1,60,1)
+        +numRow('LOOP_IDLE','待机轮询','未充电 / 温度失据时采样间隔',CFG.LOOP_IDLE,'s',1,60,1)
+        +'</div><div class="hint">轮询越小响应越快，耗电略增；建议充电 3 秒、待机 10 秒。</div>';
+    } else if(name==='engine'){
+      body.innerHTML='<div class="egrid" id="engGrid"></div>';
+      renderEngineSheet();
+    } else if(name==='log'){
+      body.innerHTML='<div class="logbox" id="logSheetBox">读取中…</div>';
+      loadLogSheet();
+    }
+    $('mask').classList.add('open');
+    $('sheet').classList.add('open');
+  }
+  function closeSheet(){
+    UI.sheet=null;
+    $('mask').classList.remove('open');
+    $('sheet').classList.remove('open');
+  }
+  function loadLogSheet(){
+    exec('tail -60 '+M+'/data/log').then(function(r){
+      var el=$('logSheetBox'); if(el) el.textContent=(r.stdout||'').trim()||'（暂无日志）';
+    });
+  }
+  function renderEngineSheet(){
+    var eg=$('engGrid'); if(!eg) return;
+    function aStr(v){var n=+v; return n>0?(n/1e6).toFixed(2)+' A':'--';}
+    function tStr(v){var n=+v; return n>0?(n/1000).toFixed(1)+'℃':'--';}
+    var chgMap={Charging:'充电中',Discharging:'放电中','Not charging':'未充电',Full:'已充满'};
+    var chg=chgMap[S.CHG]||S.CHG||'--';
+    var qc=((+S.QC>0)||S.PD==='1')?'已协商':((S.QC==='0')?'未协商':'--');
+    var dm=(S.DAEMON==='0')?'未运行':(S.DAEMON&&+S.DAEMON>0?'运行中':'--');
+    var vin=(+S.VIN>1000)?((+S.VIN/1000).toFixed(2)+' V'):'--';
+    var cells=[
+      ['引擎授权 sic_output', aStr(S.ESIC), 'var(--amber)'],
+      ['虚拟温度 S0', tStr(S.EVT), 'var(--blue)'],
+      ['quiet_therm 外壳', tStr(S.EQT), ''],
+      ['charger_therm 充电口', tStr(S.ECT), ''],
+      ['快充协商', qc, ''],
+      ['守护进程', dm, dm==='未运行'?'var(--red)':'var(--green)'],
+      ['当前 ccc', aStr(S.CCC), 'var(--blue)'],
+      ['充电状态', chg, S.CHG==='Charging'?'var(--green)':''],
+      ['母线电压', vin, ''],
+      ['电池健康', (S.SOH?S.SOH+'%':'--')+(S.BHEALTH?' · '+S.BHEALTH:''), '']
+    ];
+    eg.innerHTML=cells.map(function(c){
+      return '<div class="ecell"><span>'+esc(c[0])+'</span><b'+(c[2]?' style="color:'+c[2]+'"':'')+'>'+esc(c[1])+'</b></div>';
+    }).join('');
+  }
+  function readFields(specs){
+    var box=$('sheetBody'), items=[];
+    for(var i=0;i<specs.length;i++){
+      var sp=specs[i], el=box.querySelector('input[data-k="'+sp.k+'"]');
+      var s=el?String(el.value).trim():'';
+      if(sp.type==='int'){
+        if(!/^\d+$/.test(s)){ toast(sp.name+' 需填整数'); return null; }
+        var n=parseInt(s,10);
+        if(n<sp.min||n>sp.max){ toast(sp.name+' 范围 '+sp.min+'~'+sp.max); return null; }
+        items.push(sp.k+'='+n);
+      } else {
+        if(!/^\d+(\.\d+)?$/.test(s)){ toast(sp.name+' 需填数字'); return null; }
+        var v=Number(s);
+        if(v<sp.min||v>sp.max){ toast(sp.name+' 范围 '+sp.min+'~'+sp.max); return null; }
+        items.push(sp.k+'='+Math.round(v*1e6));
+      }
+    }
+    return items;
+  }
+  function saveSheet(){
+    var sh=UI.sheet, items=null, body=$('sheetBody');
+    if(sh==='temp'){
+      items=readFields([
+        {k:'L1_T',name:'满血温度',min:20,max:65,type:'int'},{k:'L2_T',name:'档1温度',min:20,max:65,type:'int'},
+        {k:'L3_T',name:'档2温度',min:20,max:65,type:'int'},{k:'L4_T',name:'档3温度',min:20,max:65,type:'int'},
+        {k:'L5_T',name:'档4温度',min:20,max:65,type:'int'},{k:'LEX_T',name:'过热温度',min:20,max:65,type:'int'}
+      ]);
+      if(items){
+        var tv={}; items.forEach(function(x){var kv=x.split('='); tv[kv[0]]=+kv[1];});
+        if(!(tv.L1_T<tv.L2_T&&tv.L2_T<tv.L3_T&&tv.L3_T<tv.L4_T&&tv.L4_T<tv.L5_T&&tv.L5_T<tv.LEX_T)){
+          toast('温度阈值需严格递增：满血 < 档1 < 档2 < 档3 < 档4 < 过热'); return;
+        }
+      }
+    } else if(sh==='cur'){
+      items=readFields([
+        {k:'C1',name:'满血电流',min:0.1,max:21,type:'dec'},{k:'C2',name:'档1电流',min:0.1,max:21,type:'dec'},
+        {k:'C3',name:'档2电流',min:0.1,max:21,type:'dec'},{k:'C4',name:'档3电流',min:0.1,max:21,type:'dec'},
+        {k:'C5',name:'档4电流',min:0.1,max:21,type:'dec'},{k:'CEX',name:'强限电流',min:0.1,max:21,type:'dec'},
+        {k:'CEXT',name:'过热电流',min:0.1,max:21,type:'dec'}
+      ]);
+    } else if(sh==='beh'){
+      items=readFields([
+        {k:'SOC_TAPER',name:'缓冲起点',min:0,max:100,type:'int'},
+        {k:'SOC_TAPER_CCC',name:'缓冲电流',min:0.1,max:21,type:'dec'},
+        {k:'LOOP_ACTIVE',name:'充电轮询',min:1,max:60,type:'int'},
+        {k:'LOOP_IDLE',name:'待机轮询',min:1,max:60,type:'int'}
+      ]);
+      if(items){
+        Array.prototype.forEach.call(body.querySelectorAll('.sw[data-toggle]'),function(sw){
+          items.push(sw.getAttribute('data-toggle')+'='+(sw.classList.contains('on')?1:0));
+        });
+      }
+    } else if(sh==='poll'){
+      items=readFields([
+        {k:'LOOP_ACTIVE',name:'充电轮询',min:1,max:60,type:'int'},
+        {k:'LOOP_IDLE',name:'待机轮询',min:1,max:60,type:'int'}
+      ]);
+    }
+    if(!items) return;
+    cfgWrite(items.concat(['PRESET=0']),'已保存').then(function(ok){ if(ok) closeSheet(); });
+  }
+
+  // ---------- 事件绑定 ----------
+  function bindEvents(){
+    Array.prototype.forEach.call(document.querySelectorAll('.nav .nv'),function(el){
+      el.addEventListener('click',function(){ switchTab(el.getAttribute('data-tab')); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.stabs span'),function(el){
+      el.addEventListener('click',function(){ S._statMode=el.getAttribute('data-mode'); renderStats(); });
+    });
+    var pe=$('presets');
+    if(pe) pe.addEventListener('click',function(e){
+      var el=e.target.closest ? e.target.closest('.p') : null;
+      if(el) applyPreset(+el.getAttribute('data-p'));
+    });
+    $('presetSeg').addEventListener('click',function(e){
+      var el=e.target.closest ? e.target.closest('span') : null;
+      if(el) applyPreset(+el.getAttribute('data-p'));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sheet]'),function(el){
+      el.addEventListener('click',function(){ openSheet(el.getAttribute('data-sheet')); });
+    });
+    $('advCard').addEventListener('click',function(){ openSheet('engine'); });
+    $('mask').addEventListener('click',closeSheet);
+    $('sheetX').addEventListener('click',closeSheet);
+    $('sheetCancel').addEventListener('click',closeSheet);
+    $('sheetSave').addEventListener('click',saveSheet);
+
+    var SW_LABELS={SPORT_MODE:'运动快充',NOTIFY:'过热通知',NOTIFY_TAPER:'进入涓流提醒',NOTIFY_FULL:'充满提醒'};
+    Array.prototype.forEach.call(document.querySelectorAll('.togrow[data-flag]'),function(row){
+      var key=row.getAttribute('data-flag'), sw=row.querySelector('.sw'); if(!sw) return;
+      row.setAttribute('role','switch'); row.setAttribute('tabindex','0');
+      function toggle(){
+        var nv=(cfgFlag(key)===1)?0:1;
+        sw.classList.toggle('on',nv===1);
+        row.setAttribute('aria-checked',nv===1?'true':'false');
+        var label=SW_LABELS[key]||key;
+        if(key==='NOTIFY_TAPER'||key==='NOTIFY_FULL') cfgWrite([key+'='+nv],label+' 已保存');
+        else setCfg(key,nv,label);
+      }
+      row.addEventListener('click',toggle);
+      row.addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } });
+    });
+    var rl=$('btnReload'); if(rl) rl.addEventListener('click',function(){ location.reload(); });
+    bindChartTip();
+
+    var sl=$('sliderTaper');
+    function pctOf(e){
+      var r=sl.getBoundingClientRect();
+      var x=((e.touches&&e.touches[0])?e.touches[0].clientX:e.clientX)-r.left;
+      return Math.max(0,Math.min(100,Math.round(x/r.width*100)));
+    }
+    function preview(v){
+      $('slTaperFill').style.width=v+'%'; $('slTaperKnob').style.left=v+'%';
+      $('slTaperVal').textContent=v<=0?'关闭':v+'%';
+    }
+    sl.addEventListener('pointerdown',function(e){
+      UI.dragging=true;
+      try{ sl.setPointerCapture(e.pointerId); }catch(x){}
+      preview(pctOf(e)); e.preventDefault();
+    });
+    sl.addEventListener('pointermove',function(e){ if(UI.dragging){ preview(pctOf(e)); e.preventDefault(); } });
+    function slEnd(e){
+      if(!UI.dragging) return;
+      var v=pctOf(e); UI.dragging=false; preview(v);
+      if(v!==(CFG.SOC_TAPER==null?0:+CFG.SOC_TAPER)) setCfg('SOC_TAPER',v,'缓冲起点');
+    }
+    sl.addEventListener('pointerup',slEnd);
+    sl.addEventListener('pointercancel',slEnd);
+
+    $('btnRestart').addEventListener('click',function(){
+      var b=this; if(b._busy) return; b._busy=1; b.textContent='重启中…';
+      exec('sh '+M+'/start-daemon.sh').then(function(r){
+        b._busy=0; b.textContent='重启守护';
+        var ok=String(r.stdout||'').indexOf('守护已启动')>=0;
+        toast(ok?'守护已重启':'启动失败，查看日志');
+        refresh(); readCfg();
+      });
+    });
+    $('btnReset').addEventListener('click',function(){
+      var b=this;
+      if(!b._arm){
+        b._arm=1; b.textContent='再点一次确认'; b.classList.add('arm');
+        clearTimeout(b._t); b._t=setTimeout(function(){ b._arm=0; b.textContent='恢复默认'; b.classList.remove('arm'); },2500);
+        return;
+      }
+      b._arm=0; b.textContent='恢复默认'; b.classList.remove('arm');
+      toast('恢复默认中…');
+      exec('cp '+M+'/config.default '+M+'/config && chmod 640 '+M+'/config').then(function(){
+        // 不信任 ksu.errno(sed/cp 可能误报 errno=1)，直接回读配置确认已回到默认值
+        readCfg().then(function(cfg){
+          if(cfg && cfg.L1_T===42 && cfg.LEX_T===55 && cfg.PRESET===2 && cfg.NOTIFY_TAPER===1){
+            toast('已恢复默认'); refresh();
+          } else { toast('恢复默认失败'); }
+        });
+      });
+    });
+  }
+
+  // ---------- 启动 / 轮询 ----------
+  S._statMode='sessions';
+  bindEvents();
+  renderPresets();
+  updateSettingsDom();
+  readCfg();
+  refresh();
+  loadChart();
+  var _tick=null;
+  function tickStart(){ if(_tick) return; _tick=setInterval(refresh,3000); }
+  function tickStop(){ if(_tick){ clearInterval(_tick); _tick=null; } }
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){ tickStop(); }
+    else { refresh(); loadChart(); tickStart(); }
+  });
+  if(!document.hidden) tickStart();
+})();
+</script>
+</body>
+</html>
