@@ -2,6 +2,15 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v3.6.2（versionCode 38，2026-12-20）
+
+**修复**
+- 统计页补上低温保护（cold）的显示与配色，不再显示灰色英文 "cold"
+- WebUI 页脚版本号与实际版本同步（此前一直显示 v3.5）
+- 卸载还原改为依次从 /odm/etc、/vendor/etc、/system/vendor/etc 拷回原厂加密表
+- 删除冗余的 tables-orig（明文备份，引擎无法解析），包体再减约 600KB
+- 包内补回 update.json（v3.6.1 打包时遗漏）
+
 ## v3.6.1（versionCode 37，2026-12-20）
 
 **修复**
