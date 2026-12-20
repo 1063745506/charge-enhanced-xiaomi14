@@ -471,7 +471,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.8 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.9 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -617,8 +617,9 @@
     if(sec>=60)return Math.floor(sec/60)+'分'+(sec%60)+'秒';
     return sec+'秒';
   }
-  function aNum(k){var v=CFG[k]; return v==null?'':String(+(v/1e6).toFixed(1));}
-  function aTxt(k){var v=CFG[k]; return v==null?'—':String(+(v/1e6).toFixed(1));}
+  // 电流统一保留一位小数: 不能写成 String(+(v/1e6).toFixed(1)), 否则 8.0 会被转回数字 8, 与 15.6 不齐
+  function aNum(k){var v=CFG[k]; return v==null?'':(v/1e6).toFixed(1);}
+  function aTxt(k){var v=CFG[k]; return v==null?'—':(v/1e6).toFixed(1);}
 
   // ---------- 概览 / 状态渲染 ----------
   function presetNo(){
@@ -1508,11 +1509,11 @@
           cu._busy=0; cu.textContent='检查更新';
           var vc=+j.versionCode, v=j.version||'?';
           if(vc>localVC){
-            if(confirm('发现新版本 v'+v+'（当前 v3.6.8）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
+            if(confirm('发现新版本 v'+v+'（当前 v3.6.9）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
               location.href=j.changelog||('https://github.com/1063745506/charge-enhanced-xiaomi14/releases/tag/v'+v);
             }
           } else if(vc===localVC){ toast('已是最新版本 v'+v); }
-          else { toast('本地 v3.6.8 比远端 v'+v+' 还新?'); }
+          else { toast('本地 v3.6.9 比远端 v'+v+' 还新?'); }
         })
         .catch(function(){ cu._busy=0; cu.textContent='检查更新'; toast('网络不可达，稍后再试'); });
     });
@@ -1578,7 +1579,7 @@
   }
 
   // ---------- 启动 / 轮询 ----------
-  var LOCAL_VC=44; // 与 module.prop versionCode 保持一致, 检查更新用
+  var LOCAL_VC=45; // 与 module.prop versionCode 保持一致, 检查更新用
   S._statMode='sessions';
   bindEvents();
   renderPresets();
