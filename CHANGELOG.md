@@ -2,6 +2,12 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v3.6.1（versionCode 37，2026-12-20）
+
+**修复**
+- 用户配置不再被 OTA 覆盖：`config` 改放 `data/config`，升级保留档位/预设等设置（老配置首次启动自动迁移）
+- 启动日志横幅改为读取 `module.prop` 版本号，不再写死
+
 ## v3.6（versionCode 36，2026-12-20）
 
 **安全**
