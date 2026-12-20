@@ -471,7 +471,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.6 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.7 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -1208,7 +1208,11 @@
       });
     });
   }
-  function setCfg(key,val,label){ return cfgWrite([key+'='+val,'PRESET=0'],(label||key)+' 已保存'); }
+  function setCfg(key,val,label){
+    // SPORT_MODE/NOTIFY 是守护参数, 改动后预设标记变为自定义; 其它键(如通知提醒开关)不动 PRESET
+    var kv=(key==='SPORT_MODE'||key==='NOTIFY')?[key+'='+val,'PRESET=0']:[key+'='+val];
+    return cfgWrite(kv,(label||key)+' 已保存');
+  }
   function applyPreset(n){
     var A=1e6;
     var v={1:{L1_T:44,L2_T:46,L3_T:48,L4_T:50,L5_T:52,LEX_T:56,
@@ -1416,7 +1420,10 @@
       items=['UI_REFRESH='+v];
     }
     if(!items) return;
-    cfgWrite(items.concat(['PRESET=0']),'已保存').then(function(ok){
+    // 只改守护相关参数(温度/电流/轮询/缓冲)才把预设标成自定义; 界面刷新/纯通知开关不动 PRESET
+    var daemonKeys=['L0_T','L1_T','L2_T','L3_T','L4_T','L5_T','LEX_T','COLD_C','C1','C2','C3','C4','C5','CEX','CEXT','SOC_TAPER','SOC_TAPER_CCC','LOOP_ACTIVE','LOOP_IDLE','SPORT_MODE','NOTIFY'];
+    var touchDaemon=items.some(function(s){ var k=s.slice(0,s.indexOf('=')); return daemonKeys.indexOf(k)>=0; });
+    cfgWrite(touchDaemon?items.concat(['PRESET=0']):items,'已保存').then(function(ok){
       if(ok){
         if(sh==='uiref'){ applyUiRefresh(); }
         closeSheet();
@@ -1476,21 +1483,36 @@
     });
     var rl=$('btnReload'); if(rl) rl.addEventListener('click',function(){ location.reload(); });
     // 检查更新: 拉远端 update.json 比对 versionCode, 有新版给出安装指引
+    // KSU 内置 WebView 版本不一, fetch 可能不存在: 降级 XMLHttpRequest, 都没有则提示
     var cu=$('btnCheckUpd');
+    function fetchJson(url){
+      return new Promise(function(resolve,reject){
+        if(typeof fetch==='function'){
+          fetch(url,{cache:'no-store'}).then(function(r){ resolve(r.json()); },reject);
+          return;
+        }
+        try{
+          var x=new XMLHttpRequest();
+          x.open('GET',url,true);
+          x.onload=function(){ try{ resolve(JSON.parse(x.responseText)); }catch(e){ reject(e); } };
+          x.onerror=function(){ reject(new Error('network')); };
+          x.send();
+        }catch(e){ reject(e); }
+      });
+    }
     if(cu) cu.addEventListener('click',function(){
       if(cu._busy) return; cu._busy=1; cu.textContent='检查中…';
       var localVC=+LOCAL_VC;
-      fetch('https://raw.githubusercontent.com/1063745506/charge-enhanced-xiaomi14/main/update.json',{cache:'no-store'})
-        .then(function(r){ return r.json(); })
+      fetchJson('https://raw.githubusercontent.com/1063745506/charge-enhanced-xiaomi14/main/update.json')
         .then(function(j){
           cu._busy=0; cu.textContent='检查更新';
           var vc=+j.versionCode, v=j.version||'?';
           if(vc>localVC){
-            if(confirm('发现新版本 v'+v+'（当前 v3.6.6）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
+            if(confirm('发现新版本 v'+v+'（当前 v3.6.7）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
               location.href=j.changelog||('https://github.com/1063745506/charge-enhanced-xiaomi14/releases/tag/v'+v);
             }
           } else if(vc===localVC){ toast('已是最新版本 v'+v); }
-          else { toast('本地 v3.6.6 比远端 v'+v+' 还新?'); }
+          else { toast('本地 v3.6.7 比远端 v'+v+' 还新?'); }
         })
         .catch(function(){ cu._busy=0; cu.textContent='检查更新'; toast('网络不可达，稍后再试'); });
     });
@@ -1547,6 +1569,7 @@
         // 不信任 ksu.errno(sed/cp 可能误报 errno=1)，直接回读配置确认已回到默认值
         readCfg().then(function(cfg){
           if(cfg && cfg.L1_T===42 && cfg.LEX_T===55 && cfg.PRESET===2 && cfg.NOTIFY_TAPER===1){
+            applyUiRefresh(); // UI_REFRESH 也回到默认 3s, 立即重置定时器(不能等重开页面)
             toast('已恢复默认'); refresh();
           } else { toast('恢复默认失败'); }
         });
@@ -1555,7 +1578,7 @@
   }
 
   // ---------- 启动 / 轮询 ----------
-  var LOCAL_VC=42; // 与 module.prop versionCode 保持一致, 检查更新用
+  var LOCAL_VC=43; // 与 module.prop versionCode 保持一致, 检查更新用
   S._statMode='sessions';
   bindEvents();
   renderPresets();
