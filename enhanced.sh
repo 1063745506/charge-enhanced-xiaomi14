@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.6.2 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.6.3 — 引擎级温控 + ccc 档位守护 (小米14/houji)
 #
 # 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
 #   1. 温度每轮实时直读电池 temp 节点, 不冻结在开机值(充电口/外壳温度由引擎级温控表接管)
@@ -310,17 +310,23 @@ while true; do
       STATE=nodata; SLEEP_NOW=$LOOP_IDLE
       [ "$LAST" != "nodata" ] && log "温度读取失败 → 已交还系统默认"
     else
-      # 低温保护: 低于 L0_T 时降到 COLD_C, 回温后自动恢复(优先于过热判断)
+      # 低温保护: 低于 L0_T 时降到 COLD_C, 回温 L0_T+2 才恢复(带2℃滞回, 防边界横跳)
       if [ "$t" -lt "$L0_T" ]; then
         STATE=cold; SLEEP_NOW=$LOOP_ACTIVE
         setccc $COLD_C; setccl 0; setsport 0
         if [ ! -f $FLAG_COLD ]; then
           touch $FLAG_COLD
-          notify "电池 ${t}℃ 偏低, 已降到低温档, 回温到 ${L0_T}℃ 自动恢复" cold
+          notify "电池 ${t}℃ 偏低, 已降到低温档, 回温到 $((L0_T+2))℃ 自动恢复" cold
           log "cold: ${t}C < ${L0_T}C → ccc=$COLD_C"
         fi
       elif [ -f $FLAG_COLD ]; then
-        rm -f $FLAG_COLD; log "cold 解除: ${t}C, 恢复档位控制"
+        if [ "$t" -ge $((L0_T+2)) ]; then
+          rm -f $FLAG_COLD; log "cold 解除: ${t}C, 恢复档位控制"
+        else
+          # 滞回区: 保持低温限流, 不立即恢复满血
+          STATE=cold; SLEEP_NOW=$LOOP_ACTIVE
+          setccc $COLD_C; setccl 0; setsport 0
+        fi
       fi
       if [ "$t" -gt "$LEX_T" ]; then
         # 过热保护: ccl=16(引擎级强限流) + ccc 锁底 + 通知; 降温 3C 自动恢复
