@@ -466,7 +466,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.2 · 小米14 / houji</span><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.3 · 小米14 / houji</span><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -1245,15 +1245,17 @@
     var body=$('sheetBody');
     if(name==='temp'){
       body.innerHTML='<div class="pgrid">'
+        +numRow('L0_T','低温 <','低于此温度降到低温电流，回温 +2℃ 恢复',CFG.L0_T==null?5:CFG.L0_T,'℃',0,20,1)
         +numRow('L1_T','满血 ≤','温度不高于此值：满血快充',CFG.L1_T,'℃',20,65,1)
         +numRow('L2_T','档 1 ≤','升温到此值进入第 1 档',CFG.L2_T,'℃',20,65,1)
         +numRow('L3_T','档 2 ≤','第 2 档（中速）',CFG.L3_T,'℃',20,65,1)
         +numRow('L4_T','档 3 ≤','第 3 档（温和）',CFG.L4_T,'℃',20,65,1)
         +numRow('L5_T','档 4 ≤','第 4 档（强限流前一档）',CFG.L5_T,'℃',20,65,1)
         +numRow('LEX_T','过热 ≥','达到后 ccl=16 强限流，降 3℃ 恢复',CFG.LEX_T,'℃',20,65,1)
-        +'</div><div class="hint">六个温度会自动校正为递增；温度低于 20 或异常时会回退默认值。</div>';
+        +'</div><div class="hint">六档温度自动校正为递增（20~65℃）；低温线单独生效（0~20℃），与六档无关。异常值回退默认。</div>';
     } else if(name==='cur'){
       body.innerHTML='<div class="pgrid">'
+        +numRow('COLD_C','低温 A','低于低温线时的 ccc（防低温大电流析锂）',CFG.COLD_C==null?2:(CFG.COLD_C/1e6).toFixed(1),'A',0.1,21,0.1)
         +numRow('C1','满血 A','第 0 档：温度安全时的 ccc 上限',aNum('C1'),'A',0.1,21,0.1)
         +numRow('C2','档 1 A','第 1 档授权电流',aNum('C2'),'A',0.1,21,0.1)
         +numRow('C3','档 2 A','第 2 档授权电流',aNum('C3'),'A',0.1,21,0.1)
@@ -1347,6 +1349,7 @@
     var sh=UI.sheet, items=null, body=$('sheetBody');
     if(sh==='temp'){
       items=readFields([
+        {k:'L0_T',name:'低温线',min:0,max:20,type:'int'},
         {k:'L1_T',name:'满血温度',min:20,max:65,type:'int'},{k:'L2_T',name:'档1温度',min:20,max:65,type:'int'},
         {k:'L3_T',name:'档2温度',min:20,max:65,type:'int'},{k:'L4_T',name:'档3温度',min:20,max:65,type:'int'},
         {k:'L5_T',name:'档4温度',min:20,max:65,type:'int'},{k:'LEX_T',name:'过热温度',min:20,max:65,type:'int'}
@@ -1359,6 +1362,7 @@
       }
     } else if(sh==='cur'){
       items=readFields([
+        {k:'COLD_C',name:'低温电流',min:0.1,max:21,type:'dec'},
         {k:'C1',name:'满血电流',min:0.1,max:21,type:'dec'},{k:'C2',name:'档1电流',min:0.1,max:21,type:'dec'},
         {k:'C3',name:'档2电流',min:0.1,max:21,type:'dec'},{k:'C4',name:'档3电流',min:0.1,max:21,type:'dec'},
         {k:'C5',name:'档4电流',min:0.1,max:21,type:'dec'},{k:'CEX',name:'强限电流',min:0.1,max:21,type:'dec'},
