@@ -452,7 +452,7 @@
       </div>
       <div class="srow" id="rowUiRefresh">
         <span class="sico n">刷</span>
-        <div class="sinfo"><b>界面刷新</b><em>本页数据刷新间隔（不影守护采样）</em></div>
+        <div class="sinfo"><b>界面刷新</b><em>本页数据刷新间隔（不影响守护采样）</em></div>
         <span class="sval" id="sumUiRefresh">—</span><span class="ch">›</span>
       </div>
       <div class="srow" data-sheet="engine">
@@ -471,7 +471,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.7 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.8 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -1508,11 +1508,11 @@
           cu._busy=0; cu.textContent='检查更新';
           var vc=+j.versionCode, v=j.version||'?';
           if(vc>localVC){
-            if(confirm('发现新版本 v'+v+'（当前 v3.6.7）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
+            if(confirm('发现新版本 v'+v+'（当前 v3.6.8）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
               location.href=j.changelog||('https://github.com/1063745506/charge-enhanced-xiaomi14/releases/tag/v'+v);
             }
           } else if(vc===localVC){ toast('已是最新版本 v'+v); }
-          else { toast('本地 v3.6.7 比远端 v'+v+' 还新?'); }
+          else { toast('本地 v3.6.8 比远端 v'+v+' 还新?'); }
         })
         .catch(function(){ cu._busy=0; cu.textContent='检查更新'; toast('网络不可达，稍后再试'); });
     });
@@ -1578,7 +1578,7 @@
   }
 
   // ---------- 启动 / 轮询 ----------
-  var LOCAL_VC=43; // 与 module.prop versionCode 保持一致, 检查更新用
+  var LOCAL_VC=44; // 与 module.prop versionCode 保持一致, 检查更新用
   S._statMode='sessions';
   bindEvents();
   renderPresets();
