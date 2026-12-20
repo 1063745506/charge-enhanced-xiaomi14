@@ -450,6 +450,11 @@
         <div class="sinfo"><b>轮询间隔</b><em>充电时 / 未充电时</em></div>
         <span class="sval" id="sumPoll">—</span><span class="ch">›</span>
       </div>
+      <div class="srow" id="rowUiRefresh">
+        <span class="sico n">刷</span>
+        <div class="sinfo"><b>界面刷新</b><em>本页数据刷新间隔（不影守护采样）</em></div>
+        <span class="sval" id="sumUiRefresh">—</span><span class="ch">›</span>
+      </div>
       <div class="srow" data-sheet="engine">
         <span class="sico n">引</span>
         <div class="sinfo"><b>引擎内部数据</b><em>mi_thermald 授权 / 温度 / 快充协商</em></div>
@@ -466,7 +471,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.5 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.6 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -751,6 +756,7 @@
     $('sumCur').textContent=(CFG.C1!=null&&CFG.CEXT!=null)?(aTxt('C1')+'→'+aTxt('CEXT')+'A'):'—';
     $('sumBeh').textContent=(CFG.SPORT_MODE!=null?((CFG.SPORT_MODE===1)?'开':'关'):'—')+' · '+(CFG.SOC_TAPER!=null?CFG.SOC_TAPER:'—')+'%';
     $('sumPoll').textContent=(CFG.LOOP_ACTIVE!=null?CFG.LOOP_ACTIVE:'—')+'s / '+(CFG.LOOP_IDLE!=null?CFG.LOOP_IDLE:'—')+'s';
+    if($('sumUiRefresh')) $('sumUiRefresh').textContent=(function(){var v=+CFG.UI_REFRESH; return (isFinite(v)&&v>=1&&v<=60)?v+'s':'3s';})();
     if($('sportDesc')) $('sportDesc').textContent='温度 ≤ '+(CFG.L2_T!=null?CFG.L2_T:'—')+'℃ 时自动开启';
     var sp=$('swSport'), nf=$('swNotify'), tp=$('swTaperNotify'), fl=$('swFullNotify');
     function setSw(el,on){ if(!el) return; el.classList.toggle('on',on); el.setAttribute('aria-checked',on?'true':'false'); var rw=el.closest?el.closest('.togrow'):null; if(rw) rw.setAttribute('aria-checked',on?'true':'false'); }
@@ -1224,8 +1230,10 @@
   var SHEET_DEFS={
     temp:{title:'档位温度',ro:false}, cur:{title:'档位电流',ro:false},
     beh:{title:'行为与高电量',ro:false}, poll:{title:'轮询间隔',ro:false},
+    uiref:{title:'界面刷新',ro:false},
     engine:{title:'引擎内部数据',ro:true}, log:{title:'运行日志',ro:true}
   };
+  var UIREF_CHOICES=[1,2,3,5,10]; // 秒, 界面刷新可选档位
   function numRow(k,label,sub,val,unit,min,max,step){
     return '<div class="frow"><label>'+label+'<em>'+sub+'</em></label>'
       +'<input data-k="'+k+'" type="number" inputmode="'+(String(step)==='1'?'numeric':'decimal')+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+(val==null?'':val)+'">'
@@ -1287,6 +1295,17 @@
         +numRow('LOOP_ACTIVE','充电轮询','充电时的采样间隔',CFG.LOOP_ACTIVE,'s',1,60,1)
         +numRow('LOOP_IDLE','待机轮询','未充电 / 温度失据时采样间隔',CFG.LOOP_IDLE,'s',1,60,1)
         +'</div><div class="hint">轮询越小响应越快，耗电略增；建议充电 3 秒、待机 10 秒。</div>';
+    } else if(name==='uiref'){
+      var curV=+CFG.UI_REFRESH||3;
+      var segH='<div class="seg" id="uirefSeg" style="grid-template-columns:repeat(5,1fr)">';
+      UIREF_CHOICES.forEach(function(s){ segH+='<span data-v="'+s+'"'+(s===curV?' class="on"':'')+'>'+s+'s</span>'; });
+      segH+='</div>';
+      body.innerHTML='<div class="pgrid">'+segH
+        +'</div><div class="hint">本页面读取数据的间隔（守护自身的采样节奏由「轮询间隔」控制，互不影响）。越快越实时也越耗电，建议 3 秒；保存立即生效。</div>';
+      body.querySelector('#uirefSeg').addEventListener('click',function(e){
+        var el=e.target.closest?e.target.closest('span'):null; if(!el) return;
+        Array.prototype.forEach.call(this.querySelectorAll('span'),function(s){ s.classList.toggle('on',s===el); });
+      });
     } else if(name==='engine'){
       body.innerHTML='<div class="egrid" id="engGrid"></div>';
       renderEngineSheet();
@@ -1391,9 +1410,25 @@
         {k:'LOOP_ACTIVE',name:'充电轮询',min:1,max:60,type:'int'},
         {k:'LOOP_IDLE',name:'待机轮询',min:1,max:60,type:'int'}
       ]);
+    } else if(sh==='uiref'){
+      var on=body.querySelector('#uirefSeg span.on');
+      var v=on?+on.getAttribute('data-v'):3;
+      items=['UI_REFRESH='+v];
     }
     if(!items) return;
-    cfgWrite(items.concat(['PRESET=0']),'已保存').then(function(ok){ if(ok) closeSheet(); });
+    cfgWrite(items.concat(['PRESET=0']),'已保存').then(function(ok){
+      if(ok){
+        if(sh==='uiref'){ applyUiRefresh(); }
+        closeSheet();
+      }
+    });
+  }
+  // 界面刷新: 按 UI_REFRESH 配置重启定时器(非法值兜底 3s, 范围 1~60)
+  function applyUiRefresh(){
+    var v=+CFG.UI_REFRESH;
+    if(!isFinite(v)||v<1||v>60) v=3;
+    tickStop(); tickStart(v);
+    $('sumUiRefresh').textContent=v+'s';
   }
 
   // ---------- 事件绑定 ----------
@@ -1416,6 +1451,8 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-sheet]'),function(el){
       el.addEventListener('click',function(){ openSheet(el.getAttribute('data-sheet')); });
     });
+    var ur=$('rowUiRefresh');
+    if(ur) ur.addEventListener('click',function(){ openSheet('uiref'); });
     $('advCard').addEventListener('click',function(){ openSheet('engine'); });
     $('mask').addEventListener('click',closeSheet);
     $('sheetX').addEventListener('click',closeSheet);
@@ -1449,11 +1486,11 @@
           cu._busy=0; cu.textContent='检查更新';
           var vc=+j.versionCode, v=j.version||'?';
           if(vc>localVC){
-            if(confirm('发现新版本 v'+v+'（当前 v3.6.5）。\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
+            if(confirm('发现新版本 v'+v+'（当前 v3.6.6）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
               location.href=j.changelog||('https://github.com/1063745506/charge-enhanced-xiaomi14/releases/tag/v'+v);
             }
           } else if(vc===localVC){ toast('已是最新版本 v'+v); }
-          else { toast('本地 v3.6.5 比远端 v'+v+' 还新?'); }
+          else { toast('本地 v3.6.6 比远端 v'+v+' 还新?'); }
         })
         .catch(function(){ cu._busy=0; cu.textContent='检查更新'; toast('网络不可达，稍后再试'); });
     });
@@ -1518,16 +1555,20 @@
   }
 
   // ---------- 启动 / 轮询 ----------
-  var LOCAL_VC=41; // 与 module.prop versionCode 保持一致, 检查更新用
+  var LOCAL_VC=42; // 与 module.prop versionCode 保持一致, 检查更新用
   S._statMode='sessions';
   bindEvents();
   renderPresets();
   updateSettingsDom();
-  readCfg();
+  readCfg().then(function(){ applyUiRefresh(); }); // 配置就绪后按 UI_REFRESH 起定时器
   refresh();
   loadChart();
-  var _tick=null;
-  function tickStart(){ if(_tick) return; _tick=setInterval(refresh,3000); }
+  var _tick=null, _tickIv=3000;
+  function tickStart(iv){
+    if(_tick){ clearInterval(_tick); _tick=null; }
+    if(iv) _tickIv=iv;
+    _tick=setInterval(refresh,_tickIv);
+  }
   function tickStop(){ if(_tick){ clearInterval(_tick); _tick=null; } }
   document.addEventListener('visibilitychange',function(){
     if(document.hidden){ tickStop(); }

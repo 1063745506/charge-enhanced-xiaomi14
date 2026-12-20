@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.6.5 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.6.6 — 引擎级温控 + ccc 档位守护 (小米14/houji)
 #
 # 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
 #   1. 温度每轮实时直读电池 temp 节点, 不冻结在开机值(充电口/外壳温度由引擎级温控表接管)
@@ -218,7 +218,7 @@ while true; do
   L0_T=5; L1_T=42; L2_T=44; L3_T=46; L4_T=48; L5_T=50; LEX_T=55
   C1=15600000; C2=12500000; C3=8000000; C4=5000000; C5=3000000; CEX=1500000; CEXT=300000; COLD_C=2000000
   SPORT_MODE=1; SOC_TAPER=90; SOC_TAPER_CCC=3500000; NOTIFY=1; NOTIFY_TAPER=1; NOTIFY_FULL=1
-  LOOP_ACTIVE=3; LOOP_IDLE=10
+  LOOP_ACTIVE=3; LOOP_IDLE=10; UI_REFRESH=3
   [ -f $CFG ] && . $CFG 2>/dev/null
   [ "$L1_T" -ge 25 ] 2>/dev/null && [ "$L1_T" -le 50 ] || L1_T=42
   # 每档既要递增, 也要有上限(防配置写坏时阈值失控->过热保护永不触发)
@@ -244,6 +244,8 @@ while true; do
   [ "$NOTIFY_FULL" = "0" ] || NOTIFY_FULL=1
   isnum "$LOOP_ACTIVE" && [ "$LOOP_ACTIVE" -ge 1 ] && [ "$LOOP_ACTIVE" -le 60 ] || LOOP_ACTIVE=3
   isnum "$LOOP_IDLE" && [ "$LOOP_IDLE" -ge 1 ] && [ "$LOOP_IDLE" -le 60 ] || LOOP_IDLE=10
+  # UI_REFRESH 是 WebUI 专用的界面刷新间隔, 守护只做兜底不使用
+  isnum "$UI_REFRESH" && [ "$UI_REFRESH" -ge 1 ] && [ "$UI_REFRESH" -le 60 ] || UI_REFRESH=3
 
   if [ -f "$DIS" ]; then
     if [ "$LAST" != "paused" ]; then
