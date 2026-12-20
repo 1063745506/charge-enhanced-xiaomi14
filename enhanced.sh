@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.5 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.6.2 — 引擎级温控 + ccc 档位守护 (小米14/houji)
 #
 # 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
 #   1. 温度每轮实时直读电池 temp 节点, 不冻结在开机值(充电口/外壳温度由引擎级温控表接管)
@@ -11,10 +11,14 @@
 # ccc 只是授权上限; tables-enc 已把 SIC 触发温度 +5C、MONITOR-BAT +6C、SENSOR0 +10C、
 # SIC max 上限翻倍(封顶 15.6A), 本守护的 ccc 档位在其之上做第二层实时保护。
 M=/data/adb/modules/charge-enhanced
-CFG=$M/config
 D=$M/data
+# 配置放 data/config: 模块目录里的 config 会被 OTA 安装整包覆盖, data 目录不会
+mkdir -p "$D" 2>/dev/null
+CFG=$D/config
+[ -f "$CFG" ] || { [ -f "$M/config" ] && cp -f "$M/config" "$CFG" 2>/dev/null; }
+[ -f "$CFG" ] || CFG=$M/config
 LOG=$D/log; HIST=$D/history.log; STATS=$D/stats; HB=$D/heartbeat; SESS=$D/sessions.log
-FLAG_HOT=$D/.hot; FLAG_EXT=$D/.ext; GEARF=$D/.gear; HYST=2
+FLAG_HOT=$D/.hot; FLAG_EXT=$D/.ext; FLAG_COLD=$D/.cold; GEARF=$D/.gear; SF=$D/.state; HYST=2
 B=/sys/class/power_supply/battery
 Q=/sys/class/qcom-battery
 CC=$B/charge_control_limit
@@ -76,6 +80,7 @@ setsport() {
 notify() {
   case "${2:-hot}" in
     hot)   [ "$NOTIFY" = "1" ] || return 0 ;;
+    cold)  [ "$NOTIFY" = "1" ] || return 0 ;;
     taper) [ "$NOTIFY_TAPER" = "1" ] || return 0 ;;
     full)  [ "$NOTIFY_FULL" = "1" ] || return 0 ;;
   esac
@@ -165,7 +170,8 @@ flushstat() {
 trap 'flushstat; restore_sys; log "daemon exited, 已交还系统默认"; exit 0' INT TERM HUP QUIT
 restore_sys
 rm -f $SESSCUR
-log "enhanced v3.5 started pid=$$"
+VER=$(sed -n "s/^version=//p" $M/module.prop 2>/dev/null)
+log "enhanced ${VER:-?} started pid=$$"
 kill_chargesa
 
 LAST=INIT
@@ -179,8 +185,8 @@ while true; do
   KILL_N=$((KILL_N+1))
   [ $((KILL_N % 20)) -eq 0 ] && kill_chargesa
   # 每轮重读配置(带合法性兜底)
-  L1_T=42; L2_T=44; L3_T=46; L4_T=48; L5_T=50; LEX_T=55
-  C1=15600000; C2=12500000; C3=8000000; C4=5000000; C5=3000000; CEX=1500000; CEXT=300000
+  L0_T=5; L1_T=42; L2_T=44; L3_T=46; L4_T=48; L5_T=50; LEX_T=55
+  C1=15600000; C2=12500000; C3=8000000; C4=5000000; C5=3000000; CEX=1500000; CEXT=300000; COLD_C=2000000
   SPORT_MODE=1; SOC_TAPER=90; SOC_TAPER_CCC=3500000; NOTIFY=1; NOTIFY_TAPER=1; NOTIFY_FULL=1
   LOOP_ACTIVE=3; LOOP_IDLE=10
   [ -f $CFG ] && . $CFG 2>/dev/null
@@ -191,8 +197,10 @@ while true; do
   [ "$L4_T" -gt "$L3_T" ] 2>/dev/null && [ "$L4_T" -le $((L3_T+20)) ] 2>/dev/null || L4_T=$((L3_T+2))
   [ "$L5_T" -gt "$L4_T" ] 2>/dev/null && [ "$L5_T" -le $((L4_T+20)) ] 2>/dev/null || L5_T=$((L4_T+2))
   [ "$LEX_T" -gt "$L5_T" ] 2>/dev/null && [ "$LEX_T" -le $((L5_T+15)) ] 2>/dev/null && [ "$LEX_T" -le 80 ] 2>/dev/null || LEX_T=$((L5_T+5))
+  # 低温保护线: 低于此温度降小电流, 防止锂电低温大电流充电析锂
+  isnum "$L0_T" && [ "$L0_T" -ge 0 ] 2>/dev/null && [ "$L0_T" -le 20 ] 2>/dev/null || L0_T=5
   # 电流值必须有下限(>0): 写0会导致 setccc 0 = 完全断充, 违背"任何档位不断充"原则
-  for v in C1 C2 C3 C4 C5 CEX CEXT; do
+  for v in C1 C2 C3 C4 C5 CEX CEXT COLD_C; do
     eval "vv=\$$v"
     if ! isnum "$vv" || [ "$vv" -lt 100000 ] 2>/dev/null || [ "$vv" -gt 21000000 ] 2>/dev/null; then
       eval "$v=3000000"
@@ -279,7 +287,7 @@ while true; do
     # 未充电: 只在刚拔线(或刚启动)那一次交还系统默认并清标志, 之后待命不再重复读写
     if [ "$LAST" != "idle" ]; then
       restore_sys
-      rm -f $FLAG_HOT $FLAG_EXT $GEARF
+      rm -f $FLAG_HOT $FLAG_EXT $FLAG_COLD $GEARF
       log "停止充电 → 交还系统默认"
     fi
     PREV_SOC=; FULL_NOTIFIED=0; TAPER_NOTIFIED=0
@@ -302,6 +310,18 @@ while true; do
       STATE=nodata; SLEEP_NOW=$LOOP_IDLE
       [ "$LAST" != "nodata" ] && log "温度读取失败 → 已交还系统默认"
     else
+      # 低温保护: 低于 L0_T 时降到 COLD_C, 回温后自动恢复(优先于过热判断)
+      if [ "$t" -lt "$L0_T" ]; then
+        STATE=cold; SLEEP_NOW=$LOOP_ACTIVE
+        setccc $COLD_C; setccl 0; setsport 0
+        if [ ! -f $FLAG_COLD ]; then
+          touch $FLAG_COLD
+          notify "电池 ${t}℃ 偏低, 已降到低温档, 回温到 ${L0_T}℃ 自动恢复" cold
+          log "cold: ${t}C < ${L0_T}C → ccc=$COLD_C"
+        fi
+      elif [ -f $FLAG_COLD ]; then
+        rm -f $FLAG_COLD; log "cold 解除: ${t}C, 恢复档位控制"
+      fi
       if [ "$t" -gt "$LEX_T" ]; then
         # 过热保护: ccl=16(引擎级强限流) + ccc 锁底 + 通知; 降温 3C 自动恢复
         STATE=extreme; SLEEP_NOW=$LOOP_ACTIVE
@@ -329,7 +349,8 @@ while true; do
       elif [ "$t" -le "$L5_T" ]; then ng=4
       else ng=5; fi
       pg=$(cat $GEARF 2>/dev/null)
-      case "${pg:-0}" in ''|*[!0-9]*) pg=0;; esac
+      # 注意: 必须用 $pg 而不是 ${pg:-0} —— 否则空值时 "" 分支永远匹配不到, pg 仍是空, 后面比较会报错
+      case "$pg" in ''|*[!0-9]*) pg=0;; esac
       if [ "$ng" -gt "$pg" ]; then
         # 升档: 立即跟进(保守方向)
         gg=$ng
@@ -445,5 +466,5 @@ while true; do
       [ "$(wc -l < $SESS 2>/dev/null)" -gt 1000 ] 2>/dev/null && tail -500 $SESS > $SESS.t && mv -f $SESS.t $SESS
     fi
   fi
-  [ -n "$STATE" ] && LAST=$STATE
+  [ -n "$STATE" ] && { echo "$STATE" > $SF 2>/dev/null; LAST=$STATE; }
 done
