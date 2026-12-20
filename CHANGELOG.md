@@ -2,6 +2,21 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v3.6（versionCode 36，2026-12-20）
+
+**安全**
+- 新增低温保护：低于 `L0_T`（默认 5℃）降到 `COLD_C`（默认 2A），回温到该线自动恢复，避免锂电低温大电流充电
+
+**修复**
+- 卸载还原：改为从 `/odm/etc` 拷回加密原厂表（原来写的是明文备份，引擎解析不了）
+- 守护 `.gear` 为空时 `case "${pg:-0}"` 匹配不到空分支，档位比较报错
+- WebUI 温度读不到时兜底成 0℃ → 改为显示 `--` 并判「温度失据」
+- WebUI 状态改用守护每轮写的 `.state`，过热/低温不再滞后 history 的 9 秒
+- WebUI 缓冲滑杆被系统手势打断（pointercancel）也会落盘，可能把缓冲起点写成 0
+
+**打包**
+- 删除无效的 `system/vendor/etc`（599KB，引擎实际读 `/odm/etc` 和 `/data/vendor/thermal/config`），zip 从 1.0MB 降到 581KB
+
 ## v3.5（versionCode 35，2026-12-20）
 
 **接入在线更新**
