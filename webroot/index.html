@@ -466,7 +466,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.5 · 小米14 / houji</span><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.2 · 小米14 / houji</span><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -525,7 +525,7 @@
       }}); return o;
   }
   function readCfg(){
-    return exec('grep -E "^[A-Z0-9_]+=" '+M+'/config').then(function(r){
+    return exec('C='+M+'/config; [ -f '+M+'/data/config ] && C='+M+'/data/config; grep -E "^[A-Z0-9_]+=" $C').then(function(r){
       if(r.errno!==0) return null;
       CFG=parseCfg(r.stdout); renderCfg(); return CFG;
     });
@@ -537,7 +537,8 @@
     refresh._busy=1;
     var cmd=[
       'B=/sys/class/power_supply/battery','Q=/sys/class/qcom-battery','M='+M,
-      'k(){ v=; read -r v < "$2" 2>/dev/null; echo "$1=$v"; }',
+      // 先判存在再读: 否则文件不存在时 shell 会在 stderr 刷 "can't open"(虽有兜底 true, 但会污染输出)
+      'k(){ v=; [ -f "$2" ] && read -r v < "$2" 2>/dev/null; echo "$1=$v"; }',
       'k CCC $B/constant_charge_current','k SPORT $Q/sport_mode','k SOC $B/capacity',
       'k SESS_CUR $M/data/.sess_cur',
       'k BHEALTH $B/health','k SOH $Q/fg1_soh','k CYCLE $B/cycle_count',
@@ -547,14 +548,17 @@
       'k PD $Q/pd_verifed','k VIN $Q/bq2597x_bus_voltage','k VCUR $Q/bq2597x_bus_current',
       'k UVOL /sys/class/power_supply/usb/voltage_now','k UCUR /sys/class/power_supply/usb/current_now',
       'k RT $Q/remaining_time','k BV $B/voltage_now',
-      'tr=; read -r tr < $B/temp 2>/dev/null; case "$tr" in ""|*[!0-9-]*) tr=0;; esac',
-      'echo TEMP=$((tr/10)); echo BTEMP=$((tr/10))',
+      // 读不到温度时输出空值(不能兜底成 0℃, 否则界面会把"传感器失效"显示成"0℃ 全力快充")
+      'tr=; read -r tr < $B/temp 2>/dev/null; case "$tr" in ""|*[!0-9-]*) tr=;; esac',
+      'if [ -n "$tr" ]; then echo TEMP=$((tr/10)); echo BTEMP=$((tr/10)); else echo TEMP=; echo BTEMP=; fi',
       'set -- $(pgrep -f "^sh /data/adb/modules/charge-enhanced/enhanced.sh" 2>/dev/null); echo DAEMON=$#',
       'if [ -f $M/disable ]; then echo DIS=1; else echo DIS=0; fi',
       'echo HB=$(stat -c %Y $M/data/heartbeat 2>/dev/null)',
       'set -- $(date +"%s %Y%m%d")','echo NOW=$1','D=$2',
       'HL=$(tail -1 $M/data/history.log 2>/dev/null)',
       'IFS="|"; set -- $HL; IFS=" "; echo HSTATE=$5; echo HLIM=$6; echo HPWR=$3',
+      // 守护每轮覆盖写的实时状态(比 history 尾行新, 避免过热后还显示"全力快充")
+      'k STATE $M/data/.state',
       'awk \'/NORMAL-SIC-BAT/{l=$0} END{if(l==""){print "ESIC=";print "EVT=";print "EQT=";print "ECT=";exit} x=l;sub(/.*sic_output /,"",x);sub(/\\].*/,"",x);print "ESIC="x; x=l;sub(/.*VIRTUAL-SENSOR0 /,"",x);sub(/\\].*/,"",x);print "EVT="x; x=l;sub(/.*quiet_therm /,"",x);sub(/\\].*/,"",x);print "EQT="x; x=l;sub(/.*charger_therm0 /,"",x);sub(/\\].*/,"",x);print "ECT="x}\' /data/vendor/thermal/thermal.dump',
       'echo @STATS@','echo DAY=$D',
       'cat $M/data/stats.$D 2>/dev/null',
@@ -627,17 +631,22 @@
     var dis=(S.DIS==='1');
     var stale=!dead&&!dis&&(hbAge<0||hbAge>hbMax);
     var chg=(S.CHG==='Charging');
-    var t=+S.TEMP||0, lex=CFG.LEX_T||55;
-    var st=S.HSTATE||'';
+    // 温度读不到时 TEMP 为空串: 不能当成 0℃, 要按"失据"处理
+    var tKnown=(S.TEMP!=null&&S.TEMP!=='');
+    var t=tKnown?+S.TEMP:0, lex=CFG.LEX_T||55;
+    // 优先用守护每轮覆盖写的实时状态, 其次才是 history 尾行(最多滞后 9 秒)
+    var st=S.STATE||S.HSTATE||'';
     if(dis) return {name:'已停用',desc:'模块开关已关闭，充电行为已交还系统',color:'var(--sub)',dot:'off',eta:'已停用'};
     if(dead) return {name:'守护未运行',desc:'点「设置 → 重启守护」恢复监控',color:'var(--red)',dot:'red',eta:'—'};
     if(stale) return {name:'守护无响应',desc:'心跳已 '+(hbAge<0?'?':hbAge)+' 秒未更新，可尝试重启守护',color:'var(--red)',dot:'red',eta:'—'};
-    if(st==='nodata') return {name:'温度失据',desc:'读不到电池温度，已交还系统托管',color:'var(--red)',dot:'red',eta:'—'};
+    if(st==='nodata'||(chg&&!tKnown)) return {name:'温度失据',desc:'读不到电池温度，已交还系统托管',color:'var(--red)',dot:'red',eta:'—'};
     if(!chg){
       if(S.CHG==='Full') return {name:'已充满',desc:'电量已达上限，已停止充电，可拔下充电器',color:'var(--green)',dot:'green',eta:'已充满'};
       return {name:'未充电',desc:'没插充电器，或电池已充满',color:'var(--sub)',dot:'off',eta:'未充电'};
     }
-    if(st==='extreme'||(!st&&t>=lex)) return {name:'过热保护',desc:'电池温度过高，已强限流降温，降至 '+Math.max(0,lex-3)+'℃ 自动恢复',color:'var(--red)',dot:'red',eta:'过热保护'};
+    // 实时温度优先于状态名: 刚到过热线时守护已强限流, 但 history 还没写
+    if(st==='extreme'||t>=lex) return {name:'过热保护',desc:'电池温度过高，已强限流降温，降至 '+Math.max(0,lex-3)+'℃ 自动恢复',color:'var(--red)',dot:'red',eta:'过热保护'};
+    if(st==='cold') return {name:'低温保护',desc:'电池温度过低，已降到小电流，回温后自动恢复',color:'var(--blue)',dot:'green',eta:'低温保护'};
     if(st==='veryhot') return {name:'限流降温',desc:'温度偏高，已大幅限流把温度压下来',color:'var(--red)',dot:'red',eta:'限流降温'};
     if(st==='hot') return {name:'温和充电',desc:'温度偏高，自动放慢速度优先控温',color:'var(--amber)',dot:'amber',eta:'控温慢充'};
     if(st==='taper') return {name:'涓流保养',desc:'电量超过 '+(CFG.SOC_TAPER||90)+'%，转小电流慢充保护电池',color:'var(--blue)',dot:'green',eta:'高电量缓冲'};
@@ -699,7 +708,7 @@
     var eta=info.eta;
     if(chg && info.dot==='green'){
       var rt=+S.RT||0;
-      if(S.HSTATE==='taper') eta='高电量缓冲';
+      if((S.STATE||S.HSTATE)==='taper') eta='高电量缓冲';
       else if(soc>=100) eta='已充满';
       // remaining_time 单位是秒(实测 85% 时 rt≈434), 必须 /60 转分钟后才能传给 fmtEta
       else if(rt>0&&rt<7200) eta='约 '+fmtEta(rt/60)+' 充满';
@@ -804,7 +813,7 @@
     var neg=(((+S.QC>0)||S.PD==='1')?'快充已协商':((S.QC==='0'&&S.PD!=='1')?'未触发快充':''));
     $('iProto').textContent=proto+(neg?' · '+neg:'');
     var cccTxt=(S.CCC!=null&&S.CCC!=='')?((+S.CCC/1e6).toFixed(2)+' A'):'--';
-    if(S.HSTATE==='taper' && (+S.SOC>=99)) cccTxt+=' · 内核涓流';
+    if((S.STATE||S.HSTATE)==='taper' && (+S.SOC>=99)) cccTxt+=' · 内核涓流';
     else if(S.CHG==='Full') cccTxt+=' · 已充满';
     $('iCcc').textContent=cccTxt;
     var dm=$('iDaemon');
@@ -991,9 +1000,9 @@
   }
 
   // ---------- 统计 ----------
-  var STAT_NAMES={cool:'满血充电',warm:'中间档',hot:'高温档',veryhot:'强限流',extreme:'过热保护',taper:'高电量缓冲',idle:'未充电',nodata:'温度失据',paused:'已暂停'};
-  var STAT_COLORS={cool:'#35d07f',warm:'#4ec98b',hot:'#4fa8c9',veryhot:'#c4b5fd',extreme:'#ff6b5e',taper:'#ffc14d',idle:'#5f6d7e',nodata:'#8b9aae',paused:'#5f6d7e'};
-  var STAT_ORDER=['cool','warm','taper','hot','veryhot','extreme','idle','nodata','paused'];
+  var STAT_NAMES={cool:'满血充电',warm:'中间档',hot:'高温档',veryhot:'强限流',extreme:'过热保护',cold:'低温保护',taper:'高电量缓冲',idle:'未充电',nodata:'温度失据',paused:'已暂停'};
+  var STAT_COLORS={cool:'#35d07f',warm:'#4ec98b',hot:'#4fa8c9',veryhot:'#c4b5fd',extreme:'#ff6b5e',cold:'#7dd3fc',taper:'#ffc14d',idle:'#5f6d7e',nodata:'#8b9aae',paused:'#5f6d7e'};
+  var STAT_ORDER=['cool','warm','taper','hot','veryhot','extreme','cold','idle','nodata','paused'];
   function kindOf(gain,soc1){ if(gain>=15||(soc1>=100&&gain>=5)) return 'full'; if(gain>=3) return 'top'; if(soc1>=100&&gain<=0) return 'trickle'; return 'trivial'; }
 
   function parseSessions(raw){
@@ -1173,7 +1182,7 @@
     for(var i=0;i<items.length;i++){
       if(!/^[A-Z0-9_]+=\d+$/.test(items[i])){ toast('参数格式不合法'); return Promise.resolve(false); }
     }
-    var cmd='C='+M+'/config; for kv in '+items.map(function(s){return '"'+s+'"';}).join(' ')+'; do k=${kv%%=*}; sed -i "s/^$k=.*/$kv/" $C || exit 1; grep -q "^$k=" $C || echo "$kv" >> $C || exit 1; done; exit 0';
+    var cmd='C='+M+'/config; [ -f '+M+'/data/config ] && C='+M+'/data/config; for kv in '+items.map(function(s){return '"'+s+'"';}).join(' ')+'; do k=${kv%%=*}; sed -i "s/^$k=.*/$kv/" $C || exit 1; grep -q "^$k=" $C || echo "$kv" >> $C || exit 1; done; exit 0';
     return exec(cmd).then(function(){
       // KernelSU WebUI 对该命令可能误报 errno=1(实际已写成功)，一律回读配置做最终校验
       return readCfg().then(function(cfg){
@@ -1443,7 +1452,12 @@
       if(v!==(CFG.SOC_TAPER==null?0:+CFG.SOC_TAPER)) setCfg('SOC_TAPER',v,'缓冲起点');
     }
     sl.addEventListener('pointerup',slEnd);
-    sl.addEventListener('pointercancel',slEnd);
+    // pointercancel 是系统手势/来电打断, 不能落盘 —— 否则会把缓冲起点误写成 0(关闭护电池)
+    sl.addEventListener('pointercancel',function(){
+      if(!UI.dragging) return;
+      UI.dragging=false;
+      preview(CFG.SOC_TAPER==null?0:+CFG.SOC_TAPER);
+    });
 
     $('btnRestart').addEventListener('click',function(){
       var b=this; if(b._busy) return; b._busy=1; b.textContent='重启中…';
@@ -1463,7 +1477,7 @@
       }
       b._arm=0; b.textContent='恢复默认'; b.classList.remove('arm');
       toast('恢复默认中…');
-      exec('cp '+M+'/config.default '+M+'/config && chmod 640 '+M+'/config').then(function(){
+      exec('cp '+M+'/config.default '+M+'/data/config && chmod 640 '+M+'/data/config').then(function(){
         // 不信任 ksu.errno(sed/cp 可能误报 errno=1)，直接回读配置确认已回到默认值
         readCfg().then(function(cfg){
           if(cfg && cfg.L1_T===42 && cfg.LEX_T===55 && cfg.PRESET===2 && cfg.NOTIFY_TAPER===1){
