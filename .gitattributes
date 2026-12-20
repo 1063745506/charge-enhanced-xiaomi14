@@ -10,3 +10,9 @@ README.md text eol=lf
 *.conf binary
 tables-enc/* binary
 system/** binary
+
+# 开发用文件不进模块包(git archive 打包时自动排除)
+LESSONS.md export-ignore
+scripts_mkzip.py export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
