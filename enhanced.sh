@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.6.3 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.6.4 — 引擎级温控 + ccc 档位守护 (小米14/houji)
 #
 # 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
 #   1. 温度每轮实时直读电池 temp 节点, 不冻结在开机值(充电口/外壳温度由引擎级温控表接管)
@@ -130,13 +130,34 @@ kill_chargesa() {
 }
 
 # 杀自己的旧实例(锚定 cmdline 前缀, 防误杀)
+# 必须等旧实例 trap(restore_sys) 执行完再返回, 否则旧实例的 trap 会在本实例写完档位后
+# 把 ccc 覆盖回 5350000 -> 守护在跑但 ccc 一直是默认值。
 kill_self_old() {
-  local p c
+  local p c i alive
   for p in $(pgrep -f "charge-enhanced/enhanced.sh" 2>/dev/null); do
     [ "$p" = "$$" ] && continue
     c=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
     case "$c" in "sh $M/enhanced.sh"*|"sh ${0}"*) kill $p 2>/dev/null;; esac
   done
+  i=0
+  while [ $i -lt 3 ]; do
+    alive=0
+    for p in $(pgrep -f "charge-enhanced/enhanced.sh" 2>/dev/null); do
+      [ "$p" = "$$" ] && continue
+      c=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+      case "$c" in "sh $M/enhanced.sh"*|"sh ${0}"*) alive=1;; esac
+    done
+    [ "$alive" = "0" ] && break
+    sleep 1; i=$((i+1))
+  done
+  # 仍在(卡在 sleep 里)则强杀, 避免 trap 延迟覆盖
+  if [ "$alive" = "1" ]; then
+    for p in $(pgrep -f "charge-enhanced/enhanced.sh" 2>/dev/null); do
+      [ "$p" = "$$" ] && continue
+      c=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+      case "$c" in "sh $M/enhanced.sh"*|"sh ${0}"*) kill -9 $p 2>/dev/null;; esac
+    done
+  fi
   return 0
 }
 
