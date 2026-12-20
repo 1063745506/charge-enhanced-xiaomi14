@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.6.4 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.6.5 — 引擎级温控 + ccc 档位守护 (小米14/houji)
 #
 # 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
 #   1. 温度每轮实时直读电池 temp 节点, 不冻结在开机值(充电口/外壳温度由引擎级温控表接管)
@@ -112,9 +112,9 @@ addstat() {
 writehist() {
   HISTL=$((HISTL+1))
   echo "$(date '+%H:%M:%S')|$1|$2|$3|$4|$5|$6|$7" >> $HIST
-  if [ "$HISTL" -gt 400 ]; then
-    tail -200 $HIST > $HIST.t && mv -f $HIST.t $HIST
-    HISTL=200
+  if [ "$HISTL" -gt 1000 ]; then
+    tail -500 $HIST > $HIST.t && mv -f $HIST.t $HIST
+    HISTL=500
   fi
 }
 
@@ -190,7 +190,6 @@ flushstat() {
 
 trap 'flushstat; restore_sys; log "daemon exited, 已交还系统默认"; exit 0' INT TERM HUP QUIT
 restore_sys
-rm -f $SESSCUR
 VER=$(sed -n "s/^version=//p" $M/module.prop 2>/dev/null)
 log "enhanced ${VER:-?} started pid=$$"
 kill_chargesa
@@ -199,6 +198,16 @@ LAST=INIT
 SLEEP_NOW=3
 HIST_N=0; HIST_IDLE=0; LAST_CHG=0
 KILL_N=0
+# 会话续接: 守护重启时若正插着线且 .sess_cur 还在(说明会话没结束), 保留续用
+# (v3.6.5: 旧版无条件 rm .sess_cur, 重启守护会把进行中的会话拆成两段)
+SESS_ON=0
+read -r chk < $B/status 2>/dev/null
+if [ "$chk" = "Charging" ] && [ -f $SESSCUR ]; then
+  SESS_ON=1; SESS_REJOIN=1
+  log "会话续接: 重启时正在充电, 保留进行中的会话"
+else
+  rm -f $SESSCUR
+fi
 
 while true; do
   touch $HB 2>/dev/null
@@ -438,6 +447,8 @@ while true; do
     fi
     [ "$STAT_T" -ge 60 ] && flushstat
   fi
+  # 历史 8 列, 充电时约每 9 秒记一条(3 轮), 空闲每 3 轮记一条
+  # (v3.6.5: 充电轮询从 3s 提到 9s 间隔, 120 点上限即可覆盖约 18 分钟曲线)
   cccnow=; read -r cccnow < $CCC 2>/dev/null
   if [ "$charging" = "Charging" ]; then
     HIST_N=$((HIST_N+1)); HIST_IDLE=0
@@ -475,6 +486,25 @@ while true; do
       SESS_ON=1; SESS_T0=$(date '+%m-%d %H:%M:%S'); SESS_H0=$(date '+%H:%M')
       SESS_SOC0=${soc:-0}; SESS_PK=0
       printf '%s|%s|%s|0\n' "$SESS_T0" "$SESS_H0" "$SESS_SOC0" > $SESSCUR 2>/dev/null
+    elif [ "$SESS_REJOIN" = "1" ]; then
+      # 重启续接: 把内存峰值变量对齐到已存的会话文件, 后续峰值才能正确累加
+      SESS_REJOIN=0
+      OLDLINE=$(cat $SESSCUR 2>/dev/null)
+      case "$OLDLINE" in
+        *\|*\|*\|*) ;;
+        *) OLDLINE=;;
+      esac
+      if [ -n "$OLDLINE" ]; then
+        OIFS=$IFS; IFS='|'
+        set -- $OLDLINE
+        IFS=$OIFS
+        SESS_T0=$1; SESS_H0=$2; SESS_SOC0=$3; SESS_PK=$4
+        case "$SESS_PK" in ''|*[!0-9]*) SESS_PK=0;; esac
+        case "$SESS_SOC0" in ''|*[!0-9]*) SESS_SOC0=${soc:-0};; esac
+      else
+        SESS_T0=$(date '+%m-%d %H:%M:%S'); SESS_H0=$(date '+%H:%M')
+        SESS_SOC0=${soc:-0}; SESS_PK=0
+      fi
     fi
     # 每轮累积峰值; 峰值变化时更新进行中会话文件(供 WebUI 显示实时会话/本次峰值)
     case "${power:-0}" in ''|*[!0-9]*) ;; *)

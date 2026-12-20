@@ -466,7 +466,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.4 · 小米14 / houji</span><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span>充电增强 v3.6.5 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -629,7 +629,13 @@
     var hbMax=Math.max(120,((CFG.LOOP_IDLE||10)*6)+20);
     var hbAge=S.HB?Math.max(0,now-(+S.HB)):-1;
     var dis=(S.DIS==='1');
+    // v3.6.5: 亮屏瞬间 NOW 与 HB 都是旧时间戳, 直接判定会误报"无响应"几秒;
+    // 首次超时先标记 pending 并立即触发一次 refresh 拿新心跳, 下一轮才定论
     var stale=!dead&&!dis&&(hbAge<0||hbAge>hbMax);
+    if(stale&&!stateInfo._staleN){ stateInfo._staleN=(stateInfo._staleN||0)+1; refresh(); }
+    else if(!stale){ stateInfo._staleN=0; }
+    else if(stateInfo._staleN<3){ stateInfo._staleN++; }
+    var staleFinal=stale&&stateInfo._staleN>=3; // 连续 3 次刷新(约9秒)仍超时才算真无响应
     var chg=(S.CHG==='Charging');
     // 温度读不到时 TEMP 为空串: 不能当成 0℃, 要按"失据"处理
     var tKnown=(S.TEMP!=null&&S.TEMP!=='');
@@ -638,7 +644,7 @@
     var st=S.STATE||S.HSTATE||'';
     if(dis) return {name:'已停用',desc:'模块开关已关闭，充电行为已交还系统',color:'var(--sub)',dot:'off',eta:'已停用'};
     if(dead) return {name:'守护未运行',desc:'点「设置 → 重启守护」恢复监控',color:'var(--red)',dot:'red',eta:'—'};
-    if(stale) return {name:'守护无响应',desc:'心跳已 '+(hbAge<0?'?':hbAge)+' 秒未更新，可尝试重启守护',color:'var(--red)',dot:'red',eta:'—'};
+    if(staleFinal) return {name:'守护无响应',desc:'心跳已 '+(hbAge<0?'?':hbAge)+' 秒未更新，可尝试重启守护',color:'var(--red)',dot:'red',eta:'—'};
     if(st==='nodata'||(chg&&!tKnown)) return {name:'温度失据',desc:'读不到电池温度，已交还系统托管',color:'var(--red)',dot:'red',eta:'—'};
     if(!chg){
       if(S.CHG==='Full') return {name:'已充满',desc:'电量已达上限，已停止充电，可拔下充电器',color:'var(--green)',dot:'green',eta:'已充满'};
@@ -872,13 +878,13 @@
     return new Date(yr,mon,+m[2],+m[3],+m[4],+m[5]).getTime()/1000;
   }
   function loadChart(){
-    return exec('tail -120 '+M+'/data/history.log 2>/dev/null').then(function(r){
+    return exec('tail -300 '+M+'/data/history.log 2>/dev/null').then(function(r){
       var lines=(r.stdout||'').trim().split('\n').filter(function(x){return x.indexOf('|')>=0;});
       var pts=lines.map(function(l){var a=l.split('|'); return {t:+a[1]||0,p:+a[2]||0,c:(+a[5]||0)/1e6,h:a[0]||'',s:a[7]==='1'?1:0};});
       S._hist=pts;
       drawChart('chartBig',pts,true);
       renderChartStats(pts);
-      if($('bigRange')) $('bigRange').textContent='最近 '+(pts.length||0)+' 点 / 120';
+      if($('bigRange')) $('bigRange').textContent='最近 '+(pts.length||0)+' 点 / 300';
     });
   }
   function drawChart(id,pts,big){
@@ -1432,6 +1438,25 @@
       row.addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); toggle(); } });
     });
     var rl=$('btnReload'); if(rl) rl.addEventListener('click',function(){ location.reload(); });
+    // 检查更新: 拉远端 update.json 比对 versionCode, 有新版给出安装指引
+    var cu=$('btnCheckUpd');
+    if(cu) cu.addEventListener('click',function(){
+      if(cu._busy) return; cu._busy=1; cu.textContent='检查中…';
+      var localVC=+LOCAL_VC;
+      fetch('https://raw.githubusercontent.com/1063745506/charge-enhanced-xiaomi14/main/update.json',{cache:'no-store'})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          cu._busy=0; cu.textContent='检查更新';
+          var vc=+j.versionCode, v=j.version||'?';
+          if(vc>localVC){
+            if(confirm('发现新版本 v'+v+'（当前 v3.6.5）。\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
+              location.href=j.changelog||('https://github.com/1063745506/charge-enhanced-xiaomi14/releases/tag/v'+v);
+            }
+          } else if(vc===localVC){ toast('已是最新版本 v'+v); }
+          else { toast('本地 v3.6.5 比远端 v'+v+' 还新?'); }
+        })
+        .catch(function(){ cu._busy=0; cu.textContent='检查更新'; toast('网络不可达，稍后再试'); });
+    });
     bindChartTip();
 
     var sl=$('sliderTaper');
@@ -1493,6 +1518,7 @@
   }
 
   // ---------- 启动 / 轮询 ----------
+  var LOCAL_VC=41; // 与 module.prop versionCode 保持一致, 检查更新用
   S._statMode='sessions';
   bindEvents();
   renderPresets();
