@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v3.5 卸载: 完整还原
+# 充电增强 v3.6.2 卸载: 完整还原
 M=/data/adb/modules/charge-enhanced
 VEND=/data/vendor/thermal/config
 
@@ -29,15 +29,20 @@ echo 5350000 > $B/constant_charge_current 2>/dev/null
 echo 0 > $B/charge_control_limit 2>/dev/null
 echo 0 > /sys/class/qcom-battery/sport_mode 2>/dev/null
 
-# 2. 还原原厂温控表(备份于 tables-orig)
-if [ -d $M/tables-orig ]; then
-  chattr -R -i $VEND 2>/dev/null
-  chmod -R u+rwX,go-w $VEND 2>/dev/null
-  for f in $M/tables-orig/*.conf; do
-    b=$(basename $f)
-    [ -f "$VEND/$b" ] && cp -f $f $VEND/$b 2>/dev/null
+# 2. 还原原厂温控表
+#    运行时目录必须是加密格式, 从系统分区的原厂位置拷回(按优先级):
+#    /odm/etc -> /vendor/etc -> /system/vendor/etc
+#    注意: 明文备份引擎读不了, 故不再保留 tables-orig。
+chattr -R -i $VEND 2>/dev/null
+chmod -R u+rwX,go-w $VEND 2>/dev/null
+for SRC in /odm/etc /vendor/etc /system/vendor/etc; do
+  [ -d "$SRC" ] || continue
+  n=0
+  for f in $SRC/thermal-*.conf; do
+    [ -f "$f" ] && cp -f "$f" $VEND/ 2>/dev/null && n=$((n+1))
   done
-fi
+  [ "$n" -gt 0 ] && break
+done
 
 # 3. 清运行数据
 rm -f $M/data/.sess_cur 2>/dev/null
