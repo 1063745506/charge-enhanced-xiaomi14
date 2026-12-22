@@ -2,6 +2,22 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v4.0.3（versionCode 62，2026-12-23）
+
+**架构升级：守护与表管理全量 Rust 重写**
+- `bin/ce-daemon` 静态 musl 单二进制（纯 Rust std，无外部依赖）替代 `enhanced.sh` 守护与 `thermal.sh` 表变换；行为与 v3.9.7 逐项等价，三档设计不变（极限不管温度、均衡 55℃、护电池 48℃）
+- `data/config` 新增 `CORE=rust|sh` 灰度开关；原版 `enhanced.sh` / `thermal.sh.orig` 完整保留，可一键回退
+- 表变换与 `thermal.sh` 的 awk 逐字节等价：全部 103 张原厂加密表 + `thermal-chg-only.conf` 全量对账通过
+
+**修复**
+- 修复表变换 `thermal_fcc_override max` 字段索引错位（影响 soft55 限流上限）与空行语义差异
+- `restore_sys()` 同步复位 fake 状态机，消除停用/失据/拔线后的状态残留
+- WebUI「恢复默认」保留 `CORE=rust` 并联动切换对应温控表
+- 新增 11 组 mock sysfs 单测覆盖三档设计边界、探针防抖、表切换、低温、VS0、配置校验与格式
+
+**优化**
+- 每轮一次 `date` 缓存、信号可中断睡眠 500ms 步进、清理冗余 trait 方法、收紧进程匹配、DPMS/日志滚动与 shell 对齐
+
 ## v3.9.7（versionCode 58，2026-12-22）
 
 **架构升级（相对 v3.6.9）**
