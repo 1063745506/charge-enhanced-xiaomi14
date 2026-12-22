@@ -2,6 +2,15 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v4.0.4（versionCode 63，2026-12-23）
+
+**OTA 网络兼容与文档收尾**
+- WebUI「检查更新」新增 GitHub API / jsDelivr CDN 多级兜底，规避 `raw.githubusercontent.com` 在部分网络下被重置导致无法检查更新
+- `module.prop` 的 `updateJson` 改用 jsDelivr CDN 镜像，KernelSU 管理器自动检查更新不再依赖 raw 域名
+- 仓库根 `update.json` 的 `changelog` 改回 `github.com/blob` 网页链接（与发布包内一致，可正常打开）
+- 修正 `service.sh` 版本注释残留与 README 维护者发布说明（对齐 Rust 构建流程）
+- 全链路版本号同步至 4.0.4 / 63
+
 ## v4.0.3（versionCode 62，2026-12-23）
 
 **架构升级：守护与表管理全量 Rust 重写**
