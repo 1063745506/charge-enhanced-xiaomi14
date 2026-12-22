@@ -2,6 +2,23 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v3.9.7（versionCode 58，2026-12-22）
+
+**架构升级（相对 v3.6.9）**
+- 三套引擎温控表由 `thermal.sh` 统一管理（stock 原厂48℃断 / soft55 55℃保护 / nolimit 不管温度），`bin/eclipse` 加解密工具来自 Eclipse-Thermal，性能段（CPU/GPU/NPU）全部原样；与充电预设一键联动
+- `fake_temp` 假温度机制：极限快充全程 `fake_temp=33` + `thermal_remove=1` 绕过固件 48℃ 断充闸与 chg-only SIC 钳流，按设计不管温度一直充；均衡档 47℃ 起抢救、真实 55℃ 撤线；护电池档从不启用并使用原厂表
+- VS0 体感温度预限：逼近断充线前 2℃ 起逐级收流（nolimit 档自动关闭）；低温保护 `L0_T` / `COLD_C` 防析锂
+- 配置迁移到 `data/config`，OTA 升级不再覆盖用户设置；在线更新保持可用
+
+**守护与 WebUI**
+- 会话续接、心跳抗 Doze 误报、探针真值标注「（探针）」、界面刷新间隔 `UI_REFRESH`、检查更新版本号动态化、页脚版本同步、温控表「预设期望」提示
+- 预设联动表失败明确提示；恢复默认走回读校验（规避 KernelSU `errno=1` 误报）；`restore_sys` 重置 fake 状态机，避免拔线重插后使用过期真值
+- 均衡档 55℃ 线改用引擎热区实时真值判断；表切换后清理残留 fake；探针窗口不再引起档位抖动与重复通知；VS0 限流通知顺序修复
+
+**修复**
+- `thermal.sh restore` 同步清 `data/thermal_set` 并恢复 `VS0_EN`；`VS0_EN` 缺键时补键兜底
+- README 与实际实现一致；`config` / `config.default` 版本注释同步
+
 ## v3.6.9（versionCode 45，2026-12-20）
 
 **修复**
