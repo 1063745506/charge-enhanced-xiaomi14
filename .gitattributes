@@ -8,8 +8,8 @@ CHANGELOG.md text eol=lf
 README.md text eol=lf
 *.html text eol=lf
 *.conf binary
-tables-enc/* binary
-system/** binary
+tables/** binary
+bin/* binary
 
 # 开发用文件不进模块包(git archive 打包时自动排除)
 LESSONS.md export-ignore

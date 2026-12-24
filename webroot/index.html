@@ -297,7 +297,7 @@
         </div>
         <div class="kcol">
           <div class="kv"><span id="pwrLabel">实时功率</span><b class="amber"><span id="pwr">--</span><small>W</small></b></div>
-          <div class="kv"><span>电池温度</span><b class="green"><span id="temp">--</span><small>℃</small></b></div>
+          <div class="kv"><span id="tempLbl">电池温度</span><b class="green"><span id="temp">--</span><small>℃</small></b></div>
           <div class="kv"><span>本次峰值</span><b><span id="pPeak">--</span><small>W</small></b></div>
           <div class="kv"><span id="curLabel">充电口输入</span><b class="blue"><span id="curA">--</span><small>A</small></b></div>
         </div>
@@ -306,6 +306,8 @@
         <div class="tinfo"><span id="tleft">温度进度</span><span id="trange">--</span></div>
         <div class="bar"><i id="sbar"></i></div>
       </div>
+      <div class="hint" id="tempStat" style="margin-top:6px">真温度峰值 -- · ≥45℃ -- · ≥50℃ --</div>
+      <div class="hint" id="lastUpd">更新于 --:--:-- · 还有 3s 刷新</div>
     </div>
 
     <div class="card">
@@ -400,6 +402,14 @@
     </div>
 
     <div class="card">
+      <div class="chead"><b>引擎温控表</b><span id="tsetNow">—</span></div>
+      <div class="seg" id="tsetSeg">
+        <span data-t="1">不管温度</span><span data-t="2">55℃保护</span><span data-t="3">原厂48℃断</span>
+      </div>
+      <div class="hint" id="tsetDesc">引擎侧充电热行为：删/留充电限流段，性能限频(CPU/GPU等)始终保持原厂。切换立即生效，与充电预设联动。</div>
+    </div>
+
+    <div class="card">
       <div class="chead"><b>档位与限流</b><span>点开编辑</span></div>
       <div class="srow" data-sheet="temp">
         <span class="sico a">温</span>
@@ -471,7 +481,7 @@
       <button id="btnRestart">重启守护</button>
       <button id="btnReset">恢复默认</button>
     </div>
-    <div class="foot"><span>充电增强 v3.6.9 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
+    <div class="foot"><span id="footVer">充电增强 v4.0.7 · 小米14 / houji</span><button id="btnCheckUpd" type="button">检查更新</button><button id="btnReload" type="button">刷新页面</button></div>
   </section>
 </div>
 
@@ -526,7 +536,10 @@
     var o={}; String(out||'').trim().split('\n').forEach(function(l){
       var i=l.indexOf('='); if(i>0){
         var k=l.slice(0,i).trim(), v=l.slice(i+1).trim();
-        if(/^[A-Z0-9_]+$/.test(k) && /^-?\d+$/.test(v)) o[k]=+v;
+        if(/^[A-Z0-9_]+$/.test(k)){
+          if(/^-?\d+$/.test(v)) o[k]=+v;
+          else if(/^[A-Za-z0-9_.-]+$/.test(v)) o[k]=v; // 如 CORE=rust
+        }
       }}); return o;
   }
   function readCfg(){
@@ -545,6 +558,7 @@
       // 先判存在再读: 否则文件不存在时 shell 会在 stderr 刷 "can't open"(虽有兜底 true, 但会污染输出)
       'k(){ v=; [ -f "$2" ] && read -r v < "$2" 2>/dev/null; echo "$1=$v"; }',
       'k CCC $B/constant_charge_current','k SPORT $Q/sport_mode','k SOC $B/capacity',
+      'k REALT $M/data/.real_temp',
       'k SESS_CUR $M/data/.sess_cur',
       'k BHEALTH $B/health','k SOH $Q/fg1_soh','k CYCLE $B/cycle_count',
       'k BFULL $B/charge_full','k BDESIGN $B/charge_full_design','k BREMAIN $Q/fg1_rm',
@@ -556,7 +570,7 @@
       // 读不到温度时输出空值(不能兜底成 0℃, 否则界面会把"传感器失效"显示成"0℃ 全力快充")
       'tr=; read -r tr < $B/temp 2>/dev/null; case "$tr" in ""|*[!0-9-]*) tr=;; esac',
       'if [ -n "$tr" ]; then echo TEMP=$((tr/10)); echo BTEMP=$((tr/10)); else echo TEMP=; echo BTEMP=; fi',
-      'set -- $(pgrep -f "^sh /data/adb/modules/charge-enhanced/enhanced.sh" 2>/dev/null); echo DAEMON=$#',
+      'set -- $(pgrep -f "^sh /data/adb/modules/charge-enhanced/enhanced.sh" 2>/dev/null; pgrep -f "^/data/adb/modules/charge-enhanced/bin/ce-daemon" 2>/dev/null); echo DAEMON=$#',
       'if [ -f $M/disable ]; then echo DIS=1; else echo DIS=0; fi',
       'echo HB=$(stat -c %Y $M/data/heartbeat 2>/dev/null)',
       'set -- $(date +"%s %Y%m%d")','echo NOW=$1','D=$2',
@@ -564,6 +578,7 @@
       'IFS="|"; set -- $HL; IFS=" "; echo HSTATE=$5; echo HLIM=$6; echo HPWR=$3',
       // 守护每轮覆盖写的实时状态(比 history 尾行新, 避免过热后还显示"全力快充")
       'k STATE $M/data/.state',
+      'k TSET_INI /data/vendor/thermal/config/files.ini',
       'awk \'/NORMAL-SIC-BAT/{l=$0} END{if(l==""){print "ESIC=";print "EVT=";print "EQT=";print "ECT=";exit} x=l;sub(/.*sic_output /,"",x);sub(/\\].*/,"",x);print "ESIC="x; x=l;sub(/.*VIRTUAL-SENSOR0 /,"",x);sub(/\\].*/,"",x);print "EVT="x; x=l;sub(/.*quiet_therm /,"",x);sub(/\\].*/,"",x);print "EQT="x; x=l;sub(/.*charger_therm0 /,"",x);sub(/\\].*/,"",x);print "ECT="x}\' /data/vendor/thermal/thermal.dump',
       'echo @STATS@','echo DAY=$D',
       'cat $M/data/stats.$D 2>/dev/null',
@@ -573,6 +588,9 @@
       'grep "state:" $M/data/log 2>/dev/null',
       'echo @SESS@',
       'cat $M/data/sessions.log 2>/dev/null',
+      'echo @TPROBE@',
+      "awk -F'|' 'NF>=2 && $2~/^[0-9]+$/ { split($1,a,\":\"); s=a[1]*3600+a[2]*60+a[3]; if(pr!=\"\"){ d=s-pr; if(d<0)d+=86400; if(d>300)d=30; if(l>=45)h45+=d; if(l>=50)h50+=d; } pr=s; l=$2+0; if(l>pk)pk=l; n++; } END{ printf \"TPK=%d\\nTH45=%d\\nTH50=%d\\nTN=%d\\n\", pk, int(h45/60+0.5), int(h50/60+0.5), n }' $M/data/history.log 2>/dev/null",
+      "awk 'match($0,/真实[0-9]+C/){ x=substr($0,RSTART,RLENGTH); gsub(/[^0-9]/,\"\",x); v=x+0; if(v>p)p=v } END{print \"LPK=\"p}' $M/data/log 2>/dev/null",
       'true'
     ].join(';');
     return exec(cmd).then(function(r){
@@ -593,10 +611,12 @@
       if(li>=0){
         var se=r.stdout.indexOf('@SESS@',li);
         S._log=r.stdout.slice(li+5,se>li?se:undefined);
-        if(se>li) S._sessions=r.stdout.slice(se+6);
+        if(se>li){ var pe=r.stdout.indexOf('@TPROBE@',se); S._sessions=r.stdout.slice(se+6,pe>se?pe:undefined); }
       }
       r.stdout.trim().split('\n').forEach(function(l){ var i=l.indexOf('='); if(i>0) S[l.slice(0,i)]=l.slice(i+1).trim(); });
       render();
+      // 刷新节奏可视化: 只更新底部「更新于 HH:MM:SS · 还有 Ns 刷新」, 不加任何闪烁动画
+      _cntT0=new Date().toTimeString().slice(0,8); _lastAt=Date.now(); cntTick();
       if(UI.tab==='stats') renderStats();
       if(UI.sheet==='engine') renderEngineSheet();
       refresh._n=(refresh._n||0)+1;
@@ -624,9 +644,44 @@
   // ---------- 概览 / 状态渲染 ----------
   function presetNo(){
     if(CFG.PRESET!=null) return +CFG.PRESET;
-    return CFG.L1_T===44?1:(CFG.L1_T===40?3:(CFG.L1_T===42?2:0));
+    return CFG.L1_T===40?1:(CFG.L1_T===36?3:(CFG.L1_T===38?2:0));
   }
   function presetName(pk){return {1:'极限快充',2:'均衡',3:'护电池',0:'自定义'}[pk]||'自定义';}
+
+  // ---------- 引擎温控表 ----------
+  // 三套表与预设联动: 1 不管温度(nolimit) / 2 55℃保护(soft55) / 3 原厂48℃断(stock)
+  // 当前表以配置目录 files.ini 为准(chg-*), 配置里 TSET 只是预设期望值
+  function tsetOfIni(v){
+    return {1:'nolimit',2:'soft55',3:'stock'}[v]||null;
+  }
+  function tsetNoOfIni(v){
+    return {nolimit:1,soft55:2,stock:3,'chg-nolimit':1,'chg-soft55':2,'chg-stock':3}[v]||0;
+  }
+  function applyThermal(n,silentFail){
+    var set=tsetOfIni(n);
+    if(!set) return Promise.resolve(false);
+    var cmd='sh '+M+'/thermal.sh apply '+set+' >/dev/null 2>&1; echo RC=$?; cat /data/vendor/thermal/config/files.ini 2>/dev/null';
+    return exec(cmd).then(function(r){
+      var rc=(String(r.stdout||'').match(/RC=(\d+)/)||[])[1];
+      var ini=String(r.stdout||'').split('\n').filter(function(l){return l.indexOf('chg-')===0;})[0];
+      if(rc==='0'&&ini==='chg-'+set){ toast('引擎温控表：'+({1:'不管温度',2:'55℃保护',3:'原厂48℃断'})[n]); S.TSET_INI='chg-'+set; renderThermal(); refresh(); return true; }
+      if(!silentFail) toast('应用失败(错误码 '+(rc||'?')+')，请重试');
+      return false;
+    });
+  }
+  function renderThermal(){
+    var cur=tsetNoOfIni(S.TSET_INI||'');
+    // 预设期望的表按 PRESET 推导(TSET 键不会写入 config, 旧写法恒 0, 提示永远不显示)
+    var pk=+CFG.PRESET||0;
+    var want=(pk>=1&&pk<=3)?pk:0;
+    var el=$('tsetNow');
+    if(cur) el.textContent=({1:'不管温度',2:'55℃保护',3:'原厂48℃断'})[cur];
+    else el.textContent='官方表(未接管)';
+    Array.prototype.forEach.call(document.querySelectorAll('#tsetSeg span'),function(sp){
+      sp.classList.toggle('on',(+sp.getAttribute('data-t'))===cur);
+    });
+    if(want&&cur&&want!==cur) el.textContent+=' (预设期望: '+({1:'不管温度',2:'55℃保护',3:'原厂48℃断'})[want]+')';
+  }
 
   function stateInfo(){
     var now=+S.NOW||0;
@@ -698,6 +753,21 @@
     $('pwrLabel').textContent=chg?'实时功率':'当前耗电';
     $('pwr').textContent=chg?(p>0?Math.round(p):0):(p>0?Math.round(p):0);
     $('temp').textContent=(S.TEMP!=null&&S.TEMP!=='')?S.TEMP:'--';
+    // 真实温度占右侧数值列(与功率/峰值对齐), 虚拟 fake 值移到左侧标签作小字标注
+    var realt=(S.REALT!=null&&S.REALT!=='')?+S.REALT:0;
+    var rpt=(S.TEMP!=null&&S.TEMP!=='')?+S.TEMP:0;
+    var showReal=(chg&&realt>0&&rpt>0);
+    var dispT=showReal?realt:rpt;
+    if(showReal){
+      var vtag=(realt!==rpt)
+        ? ' <small style="color:var(--blue);font-size:10.5px">虚拟'+rpt+'</small>'
+        : ' <small style="font-size:10.5px">真实</small>';
+      $('tempLbl').innerHTML='电池温度'+vtag;
+      $('temp').textContent=realt;
+    } else {
+      $('tempLbl').textContent='电池温度';
+      $('temp').textContent=(S.TEMP!=null&&S.TEMP!=='')?S.TEMP:'--';
+    }
     var pk=0, scur=String(S.SESS_CUR||'');
     if(chg&&scur){ var sp=scur.split('|'); pk=+(sp[3]||0); }
     $('pPeak').textContent=pk>0?Math.round(pk):'--';
@@ -705,12 +775,23 @@
     $('curA').textContent=chg&&busA>0?busA.toFixed(1):'--';
 
     var lex=CFG.LEX_T||55;
-    var t=+S.TEMP||0;
+    var t=dispT||0;
     $('tleft').textContent=chg?('距 '+lex+'℃ 过热保护还有 '+Math.max(0,lex-t)+'℃'):('温度进度 · 过热保护线 '+lex+'℃');
-    $('trange').textContent=((S.TEMP!=null&&S.TEMP!=='')?S.TEMP:'--')+' / '+lex+'℃';
+    $('trange').textContent=(dispT||'--')+' / '+lex+'℃';
     var sb=$('sbar');
     sb.style.width=Math.max(0,Math.min(100,(t/lex)*100)).toFixed(1)+'%';
     sb.style.background=(t>=lex)?'var(--red)':((t>=lex-5)?'var(--amber)':'linear-gradient(90deg,#3ddc84,#4da3ff)');
+    // 真温度峰值与高温累计时长: history.log 采样 + 探针日志真值取较大峰值
+    var tsEl=$('tempStat');
+    if(tsEl){
+      var hpk=+S.TPK||0, lpk=+S.LPK||0;
+      var tp=Math.max(hpk,lpk);
+      var fromProbe=(lpk>hpk)?'(探针)':'';
+      var h45=+S.TH45||0, h50=+S.TH50||0, tn=+S.TN||0;
+      tsEl.textContent=(tn||tp)
+        ? ('真温度峰值 '+(tp?tp+'℃'+fromProbe:'--')+' · ≥45℃ '+h45+'分钟 · ≥50℃ '+h50+'分钟（近 '+tn+' 点）')
+        : '真温度峰值 -- · ≥45℃ -- · ≥50℃ --';
+    }
 
     var info=stateInfo();
     $('stMain').textContent=info.name;
@@ -742,9 +823,9 @@
       el.classList.toggle('on',(+el.getAttribute('data-p'))===pk);
     });
     var descMap={
-      1:'档位整体 +2℃、过热线 56℃；缓冲起点 95% / 缓冲电流 4A。适合急着补电。',
-      2:'默认档位：满血 ≤42℃、过热 ≥55℃；缓冲起点 90% / 缓冲电流 3.5A。日常推荐。',
-      3:'整体 -2℃、过热 52℃，满血电流降到 10A；缓冲起点 85% / 缓冲电流 2.5A。更护电池。',
+      1:'无温度阶梯、无软线：任何温度满血，假温度全程不撤，热保护完全交给硬件物理闸；缓冲 95% / 4A。急补电用。',
+      2:'阶梯守护(38/41/43/45/46℃)；47℃ 起 fake 抢救固件 48℃ 闸，真实 55℃ 撤 fake 交还热保护；缓冲 90% / 3.5A。日常推荐。',
+      3:'引擎原厂表 48℃ 断充，软件不抢救；阶梯更保守（满血 ≤36℃、42℃ 起降档、过热 52℃）；缓冲 85% / 2.5A。护电池。',
       0:'当前为自定义参数；可在下方「档位与限流」中单独调整，点任意预设可恢复整套方案。'
     };
     if($('presetDesc')) $('presetDesc').textContent=descMap[pk]||descMap[0];
@@ -777,6 +858,7 @@
     renderChargeInfo();
     updateSettingsDom();
     renderSessionNow();
+    renderThermal();
   }
 
   function renderBattery(){
@@ -1216,19 +1298,22 @@
   }
   function applyPreset(n){
     var A=1e6;
-    var v={1:{L1_T:44,L2_T:46,L3_T:48,L4_T:50,L5_T:52,LEX_T:56,
-             C1:15.6*A,C2:15.6*A,C3:12.5*A,C4:8*A,C5:5*A,CEX:2*A,CEXT:0.5*A,
-             SPORT_MODE:1,SOC_TAPER:95,SOC_TAPER_CCC:4*A,NOTIFY:1},
-           2:{L1_T:42,L2_T:44,L3_T:46,L4_T:48,L5_T:50,LEX_T:55,
-             C1:15.6*A,C2:12.5*A,C3:8*A,C4:5*A,C5:3*A,CEX:1.5*A,CEXT:0.3*A,
-             SPORT_MODE:1,SOC_TAPER:90,SOC_TAPER_CCC:3.5*A,NOTIFY:1},
-           3:{L1_T:40,L2_T:42,L3_T:44,L4_T:46,L5_T:48,LEX_T:52,
-             C1:10*A,C2:8*A,C3:6*A,C4:4*A,C5:2.5*A,CEX:1.2*A,CEXT:0.3*A,
-             SPORT_MODE:0,SOC_TAPER:85,SOC_TAPER_CCC:2.5*A,NOTIFY:1}}[n];
+    var v={1:{L1_T:40,L2_T:44,L3_T:46,L4_T:47,L5_T:48,LEX_T:56,
+             C1:15.6*A,C2:15.6*A,C3:15.6*A,C4:12.5*A,C5:5*A,CEX:1.5*A,CEXT:0.5*A,
+             SPORT_MODE:1,SOC_TAPER:95,SOC_TAPER_CCC:4*A,NOTIFY:1,TSET:1},
+           2:{L1_T:38,L2_T:41,L3_T:43,L4_T:45,L5_T:46,LEX_T:55,
+             C1:15.6*A,C2:12.5*A,C3:8*A,C4:5*A,C5:3*A,CEX:1*A,CEXT:0.3*A,
+             SPORT_MODE:1,SOC_TAPER:90,SOC_TAPER_CCC:3.5*A,NOTIFY:1,TSET:2},
+           3:{L1_T:36,L2_T:38,L3_T:40,L4_T:42,L5_T:45,LEX_T:52,
+             C1:10*A,C2:8*A,C3:6*A,C4:4*A,C5:2.5*A,CEX:1*A,CEXT:0.3*A,
+             SPORT_MODE:0,SOC_TAPER:85,SOC_TAPER_CCC:2.5*A,NOTIFY:1,TSET:3}}[n];
     if(!v) return;
     var kv={PRESET:n};
     Object.keys(v).forEach(function(k){kv[k]=Math.round(v[k]);});
-    cfgWrite(Object.keys(kv).map(function(k){return k+'='+kv[k];}), ['','极限快充','均衡','护电池'][n]+' 已应用');
+    var tset=kv.TSET; delete kv.TSET;
+    cfgWrite(Object.keys(kv).map(function(k){return k+'='+kv[k];}), ['','极限快充','均衡','护电池'][n]+' 已应用').then(function(ok){
+      if(ok) applyThermal(tset,true).then(function(tok){ if(!tok) toast('参数已保存，但引擎温控表切换失败，点「引擎温控表」重试'); });
+    });
   }
 
   // ---------- 抽屉 / 表单 ----------
@@ -1435,8 +1520,9 @@
   function applyUiRefresh(){
     var v=+CFG.UI_REFRESH;
     if(!isFinite(v)||v<1||v>60) v=3;
-    tickStop(); tickStart(v);
-    $('sumUiRefresh').textContent=v+'s';
+    tickStop(); tickStart(v*1000);   // v 是秒, tickStart 收毫秒: 漏乘 1000 会变成每 3ms 刷一次
+    var su=$('sumUiRefresh'); if(su) su.textContent=v+'s';
+    _lastAt=Date.now(); cntTick();
   }
 
   // ---------- 事件绑定 ----------
@@ -1455,6 +1541,10 @@
     $('presetSeg').addEventListener('click',function(e){
       var el=e.target.closest ? e.target.closest('span') : null;
       if(el) applyPreset(+el.getAttribute('data-p'));
+    });
+    $('tsetSeg').addEventListener('click',function(e){
+      var el=e.target.closest ? e.target.closest('span') : null;
+      if(el) applyThermal(+el.getAttribute('data-t'));
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-sheet]'),function(el){
       el.addEventListener('click',function(){ openSheet(el.getAttribute('data-sheet')); });
@@ -1501,19 +1591,30 @@
         }catch(e){ reject(e); }
       });
     }
+    var UPD_API='https://api.github.com/repos/1063745506/charge-enhanced-xiaomi14/contents/update.json';
+    var UPD_CDN='https://fastly.jsdelivr.net/gh/1063745506/charge-enhanced-xiaomi14@main/update.json';
+    var UPD_RAW='https://raw.githubusercontent.com/1063745506/charge-enhanced-xiaomi14/main/update.json';
+    // raw.githubusercontent.com 在部分网络下会被重置: 首选实时 GitHub API(base64), 再回退 CDN / raw
+    function fetchUpdJson(){
+      return fetchJson(UPD_API).then(function(j){
+        if(!j || !j.content) throw new Error('bad api');
+        return JSON.parse(atob(String(j.content).replace(/\s/g,'')));
+      }).catch(function(){ return fetchJson(UPD_CDN); })
+        .catch(function(){ return fetchJson(UPD_RAW); });
+    }
     if(cu) cu.addEventListener('click',function(){
       if(cu._busy) return; cu._busy=1; cu.textContent='检查中…';
       var localVC=+LOCAL_VC;
-      fetchJson('https://raw.githubusercontent.com/1063745506/charge-enhanced-xiaomi14/main/update.json')
+      fetchUpdJson()
         .then(function(j){
           cu._busy=0; cu.textContent='检查更新';
           var vc=+j.versionCode, v=j.version||'?';
           if(vc>localVC){
-            if(confirm('发现新版本 v'+v+'（当前 v3.6.9）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
+            if(confirm('发现新版本 v'+v+'（当前 v'+LOCAL_VER+'）.\n\n到 KernelSU 管理器 → 模块 → 充电增强 点「更新」即可 OTA 安装。\n\n现在打开 CHANGELOG 看更新内容吗？')){
               location.href=j.changelog||('https://github.com/1063745506/charge-enhanced-xiaomi14/releases/tag/v'+v);
             }
           } else if(vc===localVC){ toast('已是最新版本 v'+v); }
-          else { toast('本地 v3.6.9 比远端 v'+v+' 还新?'); }
+          else { toast('本地 v'+LOCAL_VER+' 比远端 v'+v+' 还新?'); }
         })
         .catch(function(){ cu._busy=0; cu.textContent='检查更新'; toast('网络不可达，稍后再试'); });
     });
@@ -1569,9 +1670,12 @@
       exec('cp '+M+'/config.default '+M+'/data/config && chmod 640 '+M+'/data/config').then(function(){
         // 不信任 ksu.errno(sed/cp 可能误报 errno=1)，直接回读配置确认已回到默认值
         readCfg().then(function(cfg){
-          if(cfg && cfg.L1_T===42 && cfg.LEX_T===55 && cfg.PRESET===2 && cfg.NOTIFY_TAPER===1){
+          if(cfg && cfg.L1_T===38 && cfg.LEX_T===55 && cfg.PRESET===2 && cfg.NOTIFY_TAPER===1 && cfg.CORE==='rust'){
             applyUiRefresh(); // UI_REFRESH 也回到默认 3s, 立即重置定时器(不能等重开页面)
-            toast('已恢复默认'); refresh();
+            applyThermal(2, true).then(function(tok){
+              toast(tok ? '已恢复默认（均衡 · 55℃保护）' : '已恢复默认，但引擎温控表切换失败，点「引擎温控表」重试');
+              refresh();
+            });
           } else { toast('恢复默认失败'); }
         });
       });
@@ -1579,8 +1683,9 @@
   }
 
   // ---------- 启动 / 轮询 ----------
-  var LOCAL_VC=45; // 与 module.prop versionCode 保持一致, 检查更新用
+  var LOCAL_VC=66, LOCAL_VER='4.0.7'; // 与 module.prop version/versionCode 保持一致(发版时同步改), 检查更新用
   S._statMode='sessions';
+  var fv=$('footVer'); if(fv&&LOCAL_VER) fv.textContent='充电增强 v'+LOCAL_VER+' · 小米14 / houji';
   bindEvents();
   renderPresets();
   updateSettingsDom();
@@ -1588,17 +1693,29 @@
   refresh();
   loadChart();
   var _tick=null, _tickIv=3000;
+  // iv 单位是毫秒; 不传则沿用上次(默认 3000)
   function tickStart(iv){
     if(_tick){ clearInterval(_tick); _tick=null; }
     if(iv) _tickIv=iv;
+    if(!(_tickIv>=1000)) _tickIv=3000;   // 兜底: 低于 1 秒的间隔一律按 3 秒, 防单位写错把 CPU 打满
     _tick=setInterval(refresh,_tickIv);
   }
   function tickStop(){ if(_tick){ clearInterval(_tick); _tick=null; } }
+  // 「还有 Ns 刷新」倒计时: 每秒只更新文案(不取数据), N=界面刷新间隔
+  var _cntIv=null,_lastAt=Date.now(),_cntT0='--:--:--';
+  function cntTick(){
+    var lu=$('lastUpd'); if(!lu) return;
+    var v=+CFG.UI_REFRESH; if(!isFinite(v)||v<1||v>60) v=3;
+    var el=Math.floor((Date.now()-_lastAt)/1000), rem=v-el; if(rem<0) rem=0;
+    lu.textContent='更新于 '+_cntT0+' · 还有 '+rem+'s 刷新';
+  }
+  function cntStart(){ cntStop(); _cntIv=setInterval(cntTick,1000); cntTick(); }
+  function cntStop(){ if(_cntIv){ clearInterval(_cntIv); _cntIv=null; } }
   document.addEventListener('visibilitychange',function(){
-    if(document.hidden){ tickStop(); }
-    else { refresh(); loadChart(); tickStart(); }
+    if(document.hidden){ tickStop(); cntStop(); }
+    else { refresh(); loadChart(); tickStart(); cntStart(); }
   });
-  if(!document.hidden) tickStart();
+  if(!document.hidden){ tickStart(); cntStart(); }
 })();
 </script>
 </body>

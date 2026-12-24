@@ -1,15 +1,14 @@
 #!/system/bin/sh
-# 充电增强 v3.6.9 — 引擎级温控 + ccc 档位守护 (小米14/houji)
+# 充电增强 v3.9 — ccc 档位守护 (小米14/houji)
 #
-# 架构 = 温控表改写(tables-enc 安装/开机时应用) + 实时档位守护, 全程基于真机实测重写:
+# 架构 = 实时档位守护 + 本模块 thermal.sh 管理的三套引擎温控表, 基于真机实测:
 #   1. 温度每轮实时直读电池 temp 节点, 不冻结在开机值(充电口/外壳温度由引擎级温控表接管)
 #   2. 全档位保持涓流不断充, 只有过热才走 ccl=16 强限流 + 通知
 #   3. 降温自动回升, 未充电/温度失据自动交还系统默认
 # 含: 心跳 / 历史 / 统计 / WebUI / 锚定杀进程
 #
-# 表结构事实(实测): 引擎真正的限流源是 SIC 段(SIC PID 写 thermal_fcc_override),
-# ccc 只是授权上限; tables-enc 已把 SIC 触发温度 +5C、MONITOR-BAT +6C、SENSOR0 +10C、
-# SIC max 上限翻倍(封顶 15.6A), 本守护的 ccc 档位在其之上做第二层实时保护。
+# 引擎限流(SIC 段 thermal_fcc_override)之上的第二层实时保护由本守护承担;
+# 充电口/外壳温度降档由本模块 thermal.sh 的三套表管理, 电池温度档位由本守护 ccc 实时控制。
 M=/data/adb/modules/charge-enhanced
 D=$M/data
 # 配置放 data/config: 模块目录里的 config 会被 OTA 安装整包覆盖, data 目录不会
@@ -27,6 +26,8 @@ CCC_SYS=5350000
 DIS=$M/disable
 UP=/sys/class/power_supply/usb
 SESSCUR=$D/.sess_cur
+QB=/sys/class/qcom-battery
+FAKE=$QB/fake_temp
 
 umask 077
 mkdir -p $D
@@ -56,6 +57,21 @@ gettemp() {
   TEMP_C=$((r/10))
   [ "$TEMP_C" -lt 0 ] && TEMP_C=0
   [ "$TEMP_C" -gt 100 ] && TEMP_C=100
+  return 0
+}
+
+# 引擎体感温度 VIRTUAL-SENSOR0(毫度): 与温控表同款加权公式
+# (权重 pa119/quiet799/charger48/cpu115/batt306/wifi-457, 补偿+1779)
+# 引擎所有硬线(含原厂 boost_limit 断充)以它为判据, 电池温度只是六分之一权重
+readvs0() {
+  VS0M=
+  r=; read -r r < $ZPA 2>/dev/null; case "$r" in ''|*[!0-9]*) return 1;; esac; pa=$r
+  r=; read -r r < $ZQT 2>/dev/null; case "$r" in ''|*[!0-9]*) return 1;; esac; qt=$r
+  r=; read -r r < $ZCH 2>/dev/null; case "$r" in ''|*[!0-9]*) return 1;; esac; chg=$r
+  r=; read -r r < $ZCP 2>/dev/null; case "$r" in ''|*[!0-9]*) return 1;; esac; ctp=$r
+  r=; read -r r < $ZW 2>/dev/null;  case "$r" in ''|*[!0-9]*) return 1;; esac; wf=$r
+  r=; read -r r < $B/temp 2>/dev/null; case "$r" in ''|*[!0-9-]*) return 1;; esac
+  VS0M=$(( (119*pa + 799*qt + 48*chg + 115*ctp + 306*r*100 - 457*wf) / 1000 + 1779 ))
   return 0
 }
 
@@ -165,6 +181,12 @@ restore_sys() {
   setccc $CCC_SYS
   setccl 0
   setsport 0
+  # fake 状态机一并复位: 否则拔线重插/暂停/失据恢复后 FAKE_ON 仍=1,
+  # 下一充电轮会拿几分钟前的过期真值当当前温度, PROBE 窗口也错乱
+  FAKE_ON=0; PROBE=0; FAKE_WT=0; FAKE_COOL=0; FAKE_REAL=
+  # 固件断充抢救的两个节点必须随手清: 假温度残留会骗住 ADSP, thermal_remove 残留会裸奔
+  [ "$(cat $QB/thermal_remove 2>/dev/null)" = "0" ] || echo 0 > $QB/thermal_remove 2>/dev/null
+  [ "$(cat $FAKE 2>/dev/null)" = "0" ] || echo 0 > $FAKE 2>/dev/null
 }
 
 kill_self_old
@@ -179,6 +201,20 @@ chmod 644 $B/fast_charge_current 2>/dev/null
 DPMS=
 for dd in /sys/class/drm/card0-DSI-1 /sys/class/drm/card0-*; do
   [ -r "$dd/dpms" ] && DPMS="$dd/dpms" && break
+done
+
+# VS0 六个温度源发现(热区按 type 匹配; battery 用 psy 节点, 与引擎 dump 数值一致)
+ZPA=; ZQT=; ZCH=; ZCP=; ZW=
+for z in /sys/class/thermal/thermal_zone*; do
+  zt=; read -r zt < $z/type 2>/dev/null
+  case "$zt" in
+    pa_therm0)      ZPA=$z/temp;;
+    quiet_therm)    ZQT=$z/temp;;
+    charger_therm0) ZCH=$z/temp;;
+    cpu_therm)     ZCP=$z/temp;;
+    wifi_therm)     ZW=$z/temp;;
+    battery)        ZBT=$z;;
+  esac
 done
 
 # 统计落盘: 状态切换或累计满 60 秒才写一次(旧版每轮重写 stats 与 stats.日期 两个文件)
@@ -196,8 +232,13 @@ kill_chargesa
 
 LAST=INIT
 SLEEP_NOW=3
-HIST_N=0; HIST_IDLE=0; LAST_CHG=0
+HIST_N=0; HIST_IDLE=0; LAST_CHG=0; VS0_LAST=0
 KILL_N=0
+FAKE_ON=0
+FAKE_WT=0
+FAKE_COOL=0
+PROBE=0
+FAKE_REAL=
 # 会话续接: 守护重启时若正插着线且 .sess_cur 还在(说明会话没结束), 保留续用
 # (v3.6.5: 旧版无条件 rm .sess_cur, 重启守护会把进行中的会话拆成两段)
 SESS_ON=0
@@ -215,10 +256,12 @@ while true; do
   KILL_N=$((KILL_N+1))
   [ $((KILL_N % 20)) -eq 0 ] && kill_chargesa
   # 每轮重读配置(带合法性兜底)
-  L0_T=5; L1_T=42; L2_T=44; L3_T=46; L4_T=48; L5_T=50; LEX_T=55
-  C1=15600000; C2=12500000; C3=8000000; C4=5000000; C5=3000000; CEX=1500000; CEXT=300000; COLD_C=2000000
+  L0_T=5; L1_T=38; L2_T=41; L3_T=43; L4_T=45; L5_T=46; LEX_T=55
+  C1=15600000; C2=12500000; C3=8000000; C4=5000000; C5=3000000; CEX=1000000; CEXT=300000; COLD_C=2000000
   SPORT_MODE=1; SOC_TAPER=90; SOC_TAPER_CCC=3500000; NOTIFY=1; NOTIFY_TAPER=1; NOTIFY_FULL=1
   LOOP_ACTIVE=3; LOOP_IDLE=10; UI_REFRESH=3
+  VS0_EN=1; VS0_T=55
+  TSET=0
   [ -f $CFG ] && . $CFG 2>/dev/null
   [ "$L1_T" -ge 25 ] 2>/dev/null && [ "$L1_T" -le 50 ] || L1_T=42
   # 每档既要递增, 也要有上限(防配置写坏时阈值失控->过热保护永不触发)
@@ -238,6 +281,25 @@ while true; do
   done
   isnum "$SOC_TAPER" && [ "$SOC_TAPER" -ge 0 ] && [ "$SOC_TAPER" -le 100 ] || SOC_TAPER=90
   isnum "$SOC_TAPER_CCC" && [ "$SOC_TAPER_CCC" -ge 100000 ] && [ "$SOC_TAPER_CCC" -le 21000000 ] || SOC_TAPER_CCC=3500000
+  [ "$VS0_EN" = "0" ] || VS0_EN=1
+  isnum "$VS0_T" && [ "$VS0_T" -ge 40 ] && [ "$VS0_T" -le 80 ] || VS0_T=55
+  # 当前表以 data/thermal_set(thermal.sh apply 写入)为准: nolimit=1 soft55=2 stock=3
+  ts=; read -r ts < $D/thermal_set 2>/dev/null
+  case "$ts" in
+    nolimit) TSET=1 ;;
+    soft55)  TSET=2 ;;
+    stock)   TSET=3 ;;
+    *)       case "$TSET" in 1|2|3) ;; *) TSET=0 ;; esac ;;
+  esac
+  # nolimit(不管温度)下引擎已无断充线, VS0 预限自动失效; stock/soft55 保持预限护住 48/55 线
+  if [ "$TSET" = "1" ] && [ "$VS0_EN" != "0" ]; then
+    VS0_EN=0
+    if grep -q '^VS0_EN=' $CFG 2>/dev/null; then
+      sed -i "s/^VS0_EN=.*/VS0_EN=0/" $CFG 2>/dev/null
+    else
+      echo 'VS0_EN=0' >> $CFG 2>/dev/null
+    fi
+  fi
   [ "$SPORT_MODE" = "0" ] || SPORT_MODE=1
   [ "$NOTIFY" = "0" ] || NOTIFY=1
   [ "$NOTIFY_TAPER" = "0" ] || NOTIFY_TAPER=1
@@ -324,9 +386,73 @@ while true; do
     fi
     PREV_SOC=; FULL_NOTIFIED=0; TAPER_NOTIFIED=0
     t=0; gettemp && t=$TEMP_C
+    rm -f $D/.real_temp 2>/dev/null   # 未充电无假温度, 清掉上次的真实温度快照
     STATE=idle; SLEEP_NOW=$LOOP_IDLE
   else
     t=; gettemp && t=$TEMP_C
+    # ===== fake_temp 管理: 极限快充全程开, 均衡档 47.2C 抢救 =====
+    # ADSP 按 fg 上报温度做 ccc 渐降(38.5C 起)和 47.5-48.3C 硬停充 —— 这就是
+    # 真实电池 40C+ 后功率上不去的原因。fake_temp=33 同时骗过这两层(09:45 实测
+    # 真实 47.7-58C 仍维持 10-14.5A)。
+    # fake 只骗 fg($B/temp); 引擎电池热区(type=battery)仍读真实温度 —— 用它做
+    # 记录与失据判断。极限快充(TSET=1)不设任何软线, 温度完全交给硬件物理闸;
+    # 均衡(TSET=2)的真实断充线是 55C —— 到线撤 fake, 固件闸立即接管断充;
+    # 护电池(TSET=3)从不武装 fake, 引擎原厂表 48C 断充原样生效。
+    RT=; [ -n "$ZBT" ] && read -r RT < $ZBT/temp 2>/dev/null
+    case "$RT" in ''|*[!0-9-]*) RT=;; esac
+    if [ -n "$RT" ] && [ "$RT" -ge 15000 ] && [ "$RT" -le 60000 ]; then rtc=$((RT/1000)); else rtc=; fi
+    # 真实温度: fake 生效时 fg/引擎热区都被骗, 真值只在 fake=0 时可得。
+    # 探针制(仅 TSET=1): fake 常驻每 90s 撤 20s, 撤下后前 6 轮(≈18s) fg/热区回真值,
+    # 第 6 轮把真值写 .real_temp 供 UI 显示, 然后恢复 fake。撤窗内固件闸来不及挂起。
+    if [ "$FAKE_ON" = "1" ]; then
+      FAKE_WT=$((FAKE_WT+1))
+      if [ "$PROBE" = "1" ]; then
+        # 探针窗口中: fake 已撤, 本轮 fg 即真值; 只记录, 档位/通知仍按武装值(33),
+        # 否则均衡档每 10 分钟探针都会让阶梯从 cool 跳 veryhot 再跳回(两条通知+电流抖动)
+        [ -n "$rtc" ] && { FAKE_REAL=$rtc; echo "$rtc" > $D/.real_temp 2>/dev/null; }
+        t=33
+        if [ "$FAKE_WT" -ge 6 ]; then
+          echo 33 > $FAKE 2>/dev/null && FAKE_ON=1
+          PROBE=0; FAKE_WT=0
+          log "探针: 真实${FAKE_REAL:-?}C → 恢复 fake=33"
+        fi
+      else
+        t=${FAKE_REAL:-33}
+        if [ "$FAKE_WT" -ge 30 ]; then
+          echo 0 > $FAKE 2>/dev/null
+          PROBE=1; FAKE_WT=0
+        fi
+      fi
+      want_off=0
+      [ -z "$rtc" ] && want_off=1
+      [ "$TSET" = "2" ] && [ "$FAKE_WT" -ge 200 ] && want_off=1
+      # 均衡档 55℃ 线: 用引擎热区实时真值判断(旧版只在 10 分钟窗口到时才查, 55-56C 之间会漏)
+      [ "$TSET" = "2" ] && [ -n "$rtc" ] && [ "$rtc" -ge 55 ] && want_off=1
+      # 表切换残留: 切到护电池/官方表(设计上从不武装 fake)时把残留的收掉, 与三档设计一致
+      if [ "$FAKE_ON" = "1" ]; then
+        case "$TSET" in 1|2) ;; *) want_off=1;; esac
+      fi
+      if [ "$want_off" = "1" ]; then
+        echo 0 > $FAKE 2>/dev/null; FAKE_ON=0; FAKE_COOL=20
+        log "fake收: 真实${rtc:-${FAKE_REAL:-?}}C (失据/55线/窗口到/表切换)"
+        [ "$TSET" = "2" ] && [ -n "$rtc" ] && [ "$rtc" -ge 55 ] && notify "电池真实温度 ${rtc}C，已撤假温度交还断充保护（均衡 55℃ 线）" hot
+      fi
+    else
+      [ "$FAKE_COOL" -gt 0 ] && FAKE_COOL=$((FAKE_COOL-1))
+      # fake 未武装: fg 就是真值, 直接落盘
+      [ -n "$rtc" ] && { echo "$rtc" > $D/.real_temp 2>/dev/null; FAKE_REAL=$rtc; }
+      # 极限快充: 无上限; 均衡: 47-55C 之间武装(护住固件 48C 闸, 到 55C 撤)
+      arm_ok=0
+      [ "$TSET" = "1" ] && arm_ok=1
+      [ "$TSET" = "2" ] && [ "$rtc" -lt 55 ] && arm_ok=1
+      if [ "$FAKE_COOL" = "0" ] && [ -n "$rtc" ] && [ "$rtc" -ge 15 ] && [ "$arm_ok" = "1" ]; then
+        if [ "$TSET" = "1" ]; then
+          echo 33 > $FAKE 2>/dev/null && { FAKE_ON=1; FAKE_WT=0; log "fake全程开: 真实${rtc}C → fake_temp=33"; }
+        elif [ "$TSET" = "2" ] && [ "$rtc" -ge 47 ]; then
+          echo 33 > $FAKE 2>/dev/null && { FAKE_ON=1; FAKE_WT=0; log "fake抢救开: 真实${rtc}C ≥47C → fake_temp=33"; }
+        fi
+      fi
+    fi
     # 充满通知: 仅当本轮确实从 <100 跨到 100 时提醒一次(启动时已 100% 不打扰)
     if isnum "$soc"; then
       if [ "$soc" -ge 100 ] && [ -n "$PREV_SOC" ] && [ "$PREV_SOC" -lt 100 ] && [ "$FULL_NOTIFIED" != "1" ]; then
@@ -362,6 +488,8 @@ while true; do
       fi
       if [ "$t" -gt "$LEX_T" ]; then
         # 过热保护: ccl=16(引擎级强限流) + ccc 锁底 + 通知; 降温 3C 自动恢复
+        # 注意: fake 武装时 t=33, 本判断只对"没开 fake 的档"(护电池/官方表/均衡撤线后)生效;
+        # 极限档按设计不设任何软线, 极端温度只交给硬件
         STATE=extreme; SLEEP_NOW=$LOOP_ACTIVE
         setccl 16; setccc $CEXT; setsport 0
         if [ ! -f $FLAG_EXT ]; then
@@ -377,10 +505,23 @@ while true; do
           setccl 16; setccc $CEXT
         fi
       fi
+      # ===== chg-only SIC 旁路(nolimit 档) =====
+      # /odm/etc/thermal-chg-only.conf 的 SIC 在 VS0≥38.5C 就把充电钳到 8A(12:13 实测 7.9A/45W 的元凶),
+      # 场景表删不掉它; nolimit 档充电时用 thermal_remove=1 绕过驱动侧热投票(tt48 实测 55-68W)。
+      # 过热保护态(extreme)或非 nolimit 档立即交还热投票。
+      tr=; read -r tr < $QB/thermal_remove 2>/dev/null
+      case "$tr" in ''|*[!0-9]*) tr=-1;; esac
+      if [ "$TSET" = "1" ] && [ "$STATE" != "extreme" ]; then
+        [ "$tr" = "1" ] || { echo 1 > $QB/thermal_remove 2>/dev/null && log "thermal_remove=1 (nolimit: 绕过chg-only钳流)"; }
+      else
+        [ "$tr" = "0" ] || echo 0 > $QB/thermal_remove 2>/dev/null
+      fi
       if [ -z "$STATE" ]; then
       # 正常档位阶梯(带滞回): 升温按阈值升档(及时保护), 降温要低 HYST℃ 才降档(防边界横跳)
       # 温度→档位号: 0=满血 1..4=温档 5=强限; 档位号越大越保守
-      if   [ "$t" -le "$L1_T" ]; then ng=0
+      if [ "$TSET" = "1" ]; then
+        ng=0   # 极限快充: 无温度阶梯, 一律满血; 温度交给硬件(fake 撤销时 ADSP 自己会收)
+      elif [ "$t" -le "$L1_T" ]; then ng=0
       elif [ "$t" -le "$L2_T" ]; then ng=1
       elif [ "$t" -le "$L3_T" ]; then ng=2
       elif [ "$t" -le "$L4_T" ]; then ng=3
@@ -389,7 +530,9 @@ while true; do
       pg=$(cat $GEARF 2>/dev/null)
       # 注意: 必须用 $pg 而不是 ${pg:-0} —— 否则空值时 "" 分支永远匹配不到, pg 仍是空, 后面比较会报错
       case "$pg" in ''|*[!0-9]*) pg=0;; esac
-      if [ "$ng" -gt "$pg" ]; then
+      if [ "$TSET" = "1" ]; then
+        gg=0
+      elif [ "$ng" -gt "$pg" ]; then
         # 升档: 立即跟进(保守方向)
         gg=$ng
       elif [ "$ng" -lt "$pg" ]; then
@@ -415,18 +558,47 @@ while true; do
         5) cccv=$CEX; STATE=veryhot;;
       esac
       SLEEP_NOW=$LOOP_ACTIVE
+      # (固件断充抢救已上移到温度采样处: fake 全程/抢救统一管理, 见 fake_temp 管理块)
+      # veryhot 通知/FLAG 处理移到 VS0 预限之后 —— 旧版在 VS0 改 STATE 之前执行,
+      # VS0 触发的限流(机身热、电池温度不高)永远不会发通知也永远不置 FLAG
+      # 高电量缓冲: 在写节点之前就把 cccv 定好, 避免"先写档位大电流再写缓冲小电流"造成节点抖动
+      IS_TAPER=0
+      if [ "$SOC_TAPER" -gt 0 ] 2>/dev/null && isnum "$soc" && [ "$soc" -ge "$SOC_TAPER" ] && [ "$cccv" -gt "$SOC_TAPER_CCC" ]; then
+        cccv=$SOC_TAPER_CCC; STATE=taper; IS_TAPER=1
+      fi
+      # VS0 体感预限: 引擎硬断充线在 VS0_T℃(原厂表 48, mod58 表起 55), 提前 2℃ 逐级收流防断充
+      # 收流档 5A/3A/1.5A/0.3A —— 只压电流, 永不让引擎 boost_limit 硬线触发, 全档不断充
+      if [ "$VS0_EN" = "1" ] && readvs0; then
+        VT=$((VS0_T*1000))
+        VS0CAP=0; VS0LV=0
+        if   [ "$VS0M" -ge $((VT-500)) ];  then VS0CAP=$CEXT; VS0LV=4
+        elif [ "$VS0M" -ge $((VT-1000)) ]; then VS0CAP=$CEX; VS0LV=3
+        elif [ "$VS0M" -ge $((VT-1500)) ]; then VS0CAP=$C5; VS0LV=2
+        elif [ "$VS0M" -ge $((VT-2000)) ]; then VS0CAP=$C4; VS0LV=1
+        fi
+        if [ "$VS0CAP" -gt 0 ]; then
+          [ "$cccv" -gt "$VS0CAP" ] && cccv=$VS0CAP
+          [ "$VS0LV" -ge 2 ] && STATE=veryhot
+        fi
+        if [ "$VS0CAP" != "$VS0_LAST" ]; then
+          if [ "$VS0CAP" -gt 0 ]; then
+            log "vs0 预限: vs0=$((VS0M/1000)).$(( (VS0M%1000)/100 ))C 逼近 ${VS0_T}C 断充线 → ccc=$VS0CAP"
+          else
+            log "vs0 预限解除: vs0=$((VS0M/1000)).$(( (VS0M%1000)/100 ))C"
+          fi
+          VS0_LAST=$VS0CAP
+        fi
+      elif [ "$VS0_LAST" != "0" ]; then
+        VS0_LAST=0
+      fi
+      # veryhot 通知/FLAG(在 VS0 覆盖 STATE 之后判定, 电池 veryhot 与 vs0 限流都覆盖)
       if [ -f $FLAG_HOT ] && [ "$STATE" != "veryhot" ]; then
         rm -f $FLAG_HOT; notify "温度回落 ${t}℃, 充电功率已回升"
         log "hot 解除: ${t}C"
       fi
       if [ "$STATE" = "veryhot" ] && [ ! -f $FLAG_HOT ]; then
-        touch $FLAG_HOT; notify "电池 ${t}℃, 已限流保护"
+        touch $FLAG_HOT; notify "电池 ${t}℃ / 机身逼近断充线, 已限流保护"
         log "veryhot: ${t}C → ccc=$CEX"
-      fi
-      # 高电量缓冲: 在写节点之前就把 cccv 定好, 避免"先写档位大电流再写缓冲小电流"造成节点抖动
-      IS_TAPER=0
-      if [ "$SOC_TAPER" -gt 0 ] 2>/dev/null && isnum "$soc" && [ "$soc" -ge "$SOC_TAPER" ] && [ "$cccv" -gt "$SOC_TAPER_CCC" ]; then
-        cccv=$SOC_TAPER_CCC; STATE=taper; IS_TAPER=1
       fi
       setccc $cccv
       setccl 0

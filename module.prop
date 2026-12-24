@@ -1,7 +1,7 @@
 id=charge-enhanced
 name=充电增强（小米14）
-version=3.6.9
-versionCode=45
+version=4.0.7
+versionCode=66
 author=sinel
-description=小米14: 引擎级温控表+实时档位守护。修复温度冻结与高温断充, 全档不断充; 点<>打开管理页
-updateJson=https://raw.githubusercontent.com/1063745506/charge-enhanced-xiaomi14/main/update.json
+description=小米14: Rust守护+三档引擎温控表(不管温度/55℃保护/原厂48℃断)+实时档位守护, 预设一键联动, 全档不断充; 点<>打开管理页
+updateJson=https://fastly.jsdelivr.net/gh/1063745506/charge-enhanced-xiaomi14@main/update.json

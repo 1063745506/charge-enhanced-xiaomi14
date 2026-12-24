@@ -1,0 +1,186 @@
+#!/system/bin/sh
+# 充电增强 v3.9 — 引擎级温控表管理 (小米14/houji)
+# 加解密方案与密钥来自 Eclipse-Thermal (作者: Asphyxia-QAQ/苏疫杆菌), 此处仅作内部依赖
+#
+# 三套表, 全部从 /odm/etc 原厂表派生, 性能段(CPU/GPU/NPU/CCC/BCL等)一律原样:
+#   stock   原厂逐字节拷贝: VS0≥48℃ boost_limit 拒取电 + BAT/SIC 渐进限流 = 原厂48度断充
+#   soft55  mod58 同款改法: MONITOR-BAT 阈值+6℃, SIC 触发+5℃ 且 max 上限加倍(封顶15.6A),
+#           SENSOR0 电平后移, boost_limit 硬断充线 48→55℃ = 55度保护
+#   nolimit 删除全部充电段(battery/wireless_charge/thermal_fcc_override/boost_limit),
+#           引擎不再管充电 = 硬件保护之外随便冲
+#
+# 用法: thermal.sh gen | apply <stock|soft55|nolimit> | current | restore
+#   gen      从 /odm/etc 生成/更新三套表(厂表指纹变化时才重算), 原子替换
+#   apply    写入 /data/vendor/thermal/config + 标记 files.ini=chg-<set> + 重启 mi_thermald
+#            表未生成时自动先 gen; 同时写 data/thermal_set 标记并联动 config 的 VS0_EN
+#            (nolimit 关 VS0 预限 — 引擎已无断充线可防; soft55/stock 保持预限护住 55/48 线)
+#   current  读当前标记
+#   restore  清空配置目录(引擎回落 odm 原厂) + 重启 mi_thermald
+MODDIR=${0%/*}
+BIN=$MODDIR/bin/eclipse
+SRC=/odm/etc
+TAB=$MODDIR/tables
+TCDIR=/data/vendor/thermal/config
+
+# ---------- 子命令 ----------
+case "$1" in
+gen) ;;
+apply) ;;
+current) v=; read -r v < $TCDIR/files.ini 2>/dev/null; echo "$v"; exit 0 ;;
+restore) ;;
+*) echo "用法: $0 gen|apply <stock|soft55|nolimit>|current|restore" >&2; exit 2 ;;
+esac
+
+# ---------- gen: 三套表原子生成 ----------
+do_gen() {
+  [ -x "$BIN" ] || { echo "缺少 $BIN" >&2; return 1; }
+  # 厂表指纹: OTA 换表后才重新生成
+  fp=$(ls -la $SRC/thermal-*.conf 2>/dev/null | md5sum | cut -d' ' -f1)
+  [ -n "$fp" ] || return 1
+  if [ -f "$TAB/.fp" ] && [ "$(cat $TAB/.fp 2>/dev/null)" = "$fp" ]; then
+    return 0
+  fi
+  rm -rf $TAB/.new-stock $TAB/.new-soft55 $TAB/.new-nolimit
+  mkdir -p $TAB/.new-stock $TAB/.new-soft55 $TAB/.new-nolimit
+  ok=0; fail=0
+  # chg-only 是明文充电专用表: 引擎充电场景兜底生效, SIC 在 VS0≥38.5C 钳 8A —— 
+  # 场景表删不掉它, 必须按套生成改写版放进 config(引擎按文件名优先读 config)
+  if [ -f "$SRC/thermal-chg-only.conf" ]; then
+    awk 'BEGIN{RS="";FS="\n";OFS="\n";ORS="\n\n"}
+      {dev=""; for(i=1;i<=NF;i++) if($i ~ /^device\t/){dev=$i; sub(/^device\t/,"",dev)}
+       for(i=1;i<=NF;i++){
+         if(dev=="battery" && $i ~ /^(trig|clr)\t/){n2=split($i,v,"\t"); r=v[1]; for(j=2;j<=n2;j++) r=r "\t" (v[j]+6000); $i=r}
+         else if(dev=="thermal_fcc_override" && $i ~ /^(trig|clr)\t/){n2=split($i,v,"\t"); r=v[1]; for(j=2;j<=n2;j++){x=v[j]; if(x>=30000)x+=5000; r=r "\t" x}; $i=r}
+         else if(dev=="thermal_fcc_override" && $i ~ /^max\t/){n2=split($i,v,"\t"); r=v[1]; for(j=2;j<=n2;j++){ if(j<=3) r=r "\t" v[j]; else {x=v[j]*2; if(x>15600)x=15600; r=r "\t" x}}; $i=r}
+       }
+       print}' $SRC/thermal-chg-only.conf > $TAB/.new-soft55/thermal-chg-only.conf
+    awk 'BEGIN{RS="";FS="\n";ORS="\n\n"}
+      {del=0; for(i=1;i<=NF;i++) if($i ~ /^device\t(battery|wireless_charge|thermal_fcc_override)$/){del=1; break}
+       if(!del) print}' $SRC/thermal-chg-only.conf > $TAB/.new-nolimit/thermal-chg-only.conf
+    cp -f $SRC/thermal-chg-only.conf $TAB/.new-stock/thermal-chg-only.conf
+  fi
+  for f in $SRC/thermal-*.conf; do
+    n=$(basename $f)
+    # region-map 解不开且无充电段(引擎从 odm 读原版); chg-only 已在上面按套生成
+    $BIN dec "$f" $TAB/.src 2>/dev/null || continue
+    cp -f "$f" $TAB/.new-stock/$n
+    if awk 'BEGIN{RS="";FS="\n";OFS="\n";ORS="\n\n"}
+      {
+        dev=""
+        for(i=1;i<=NF;i++) if($i ~ /^device\t/){dev=$i; sub(/^device\t/,"",dev)}
+        for(i=1;i<=NF;i++){
+          if(dev=="battery" && $i ~ /^(trig|clr)\t/){
+            n2=split($i,v,"\t"); r=v[1]
+            for(j=2;j<=n2;j++) r=r "\t" (v[j]+6000)
+            $i=r
+          } else if(dev=="thermal_fcc_override" && $i ~ /^(trig|clr)\t/){
+            n2=split($i,v,"\t"); r=v[1]
+            for(j=2;j<=n2;j++){x=v[j]; if(x>=30000)x+=5000; r=r "\t" x}
+            $i=r
+          } else if(dev=="thermal_fcc_override" && $i ~ /^max\t/){
+            n2=split($i,v,"\t"); r=v[1]
+            for(j=2;j<=n2;j++){ if(j<=3) r=r "\t" v[j]; else {x=v[j]*2; if(x>15600)x=15600; r=r "\t" x} }
+            $i=r
+          } else if(dev=="boost_limit" && $i ~ /^trig\t/){ $i="trig\t55000"
+          } else if(dev=="boost_limit" && $i ~ /^clr\t/){ $i="clr\t52000"
+          } else if((dev=="VIRTUAL-SENSOR0"||dev=="VIRTUAL-SENSOR-NEWCHARGER") && $i ~ /^trig\t25000\t30000\t35000/){
+            $i="trig\t35000\t40000\t45000"
+          } else if((dev=="VIRTUAL-SENSOR0"||dev=="VIRTUAL-SENSOR-NEWCHARGER") && $i ~ /^clr\t23000\t27000\t32000/){
+            $i="clr\t33000\t37000\t42000"
+          }
+        }
+        print
+      }' $TAB/.src > $TAB/.s55 && $BIN enc $TAB/.s55 $TAB/.new-soft55/$n 2>/dev/null; then
+      :
+    else
+      fail=$((fail+1)); continue
+    fi
+    if awk 'BEGIN{RS="";FS="\n";ORS="\n\n"}
+      {
+        del=0
+        for(i=1;i<=NF;i++) if($i ~ /^device\t(battery|wireless_charge|thermal_fcc_override|boost_limit)$/){del=1; break}
+        if(!del) print
+      }' $TAB/.src > $TAB/.nol && $BIN enc $TAB/.nol $TAB/.new-nolimit/$n 2>/dev/null; then
+      :
+    else
+      fail=$((fail+1)); continue
+    fi
+    ok=$((ok+1))
+  done
+  rm -f $TAB/.src $TAB/.s55 $TAB/.nol
+  # 103 张全部成功才原子换入; 厂表有缺失就放弃, 保留旧表
+  if [ $ok -lt 100 ] || [ $fail -ne 0 ]; then
+    rm -rf $TAB/.new-stock $TAB/.new-soft55 $TAB/.new-nolimit
+    echo "生成不完整: ok=$ok fail=$fail, 保留旧表" >&2
+    return 1
+  fi
+  rm -rf $TAB/stock $TAB/soft55 $TAB/nolimit
+  mv $TAB/.new-stock $TAB/stock
+  mv $TAB/.new-soft55 $TAB/soft55
+  mv $TAB/.new-nolimit $TAB/nolimit
+  echo "$fp" > $TAB/.fp
+  return 0
+}
+
+# ---------- apply / restore ----------
+D=$MODDIR/data
+CFGF=$D/config
+
+# 联动守护配置: nolimit 关 VS0 预限, 其余恢复开; 缺键则补上
+sync_vs0() {
+  [ -f "$CFGF" ] || return 0
+  want=$1
+  cur=
+  grep -q '^VS0_EN=' "$CFGF" 2>/dev/null && cur=$(sed -n 's/^VS0_EN=//p' "$CFGF")
+  if [ "$cur" != "$want" ]; then
+    if grep -q '^VS0_EN=' "$CFGF" 2>/dev/null; then
+      sed -i "s/^VS0_EN=.*/VS0_EN=$want/" "$CFGF" 2>/dev/null
+    else
+      echo "VS0_EN=$want" >> "$CFGF"
+    fi
+  fi
+}
+
+sets_ok() {
+  [ -f "$TAB/$1/thermal-normal.conf" ] || return 1
+  [ "$(ls "$TAB/$1"/thermal-*.conf 2>/dev/null | wc -l)" -ge 100 ] || return 1
+  return 0
+}
+
+do_apply() {
+  case "$1" in
+    stock|soft55|nolimit) set=$1 ;;
+    *) echo "未知表: $1" >&2; return 2 ;;
+  esac
+  sets_ok $set || { do_gen || { echo "表生成失败" >&2; return 1; }; }
+  sets_ok $set || { echo "表 $set 不可用" >&2; return 1; }
+  chattr -i /data/vendor/thermal $TCDIR $TCDIR/* 2>/dev/null
+  rm -f $TCDIR/*.conf $TCDIR/files.ini 2>/dev/null
+  cp -f $TAB/$set/*.conf $TCDIR/ 2>/dev/null || return 1
+  echo "chg-$set" > $TCDIR/files.ini
+  chmod 0771 $TCDIR/files.ini $TCDIR/*.conf 2>/dev/null
+  chown root:system $TCDIR/files.ini $TCDIR/*.conf 2>/dev/null
+  restorecon -FR $TCDIR 2>/dev/null
+  setprop ctl.restart mi_thermald
+  # 守护联动: 记录当前表 + VS0 预限开关(守护 3 秒内重读生效)
+  mkdir -p $D 2>/dev/null
+  echo "$set" > $D/thermal_set 2>/dev/null
+  if [ "$set" = "nolimit" ]; then sync_vs0 0; else sync_vs0 1; fi
+  return 0
+}
+
+do_restore() {
+  chattr -i /data/vendor/thermal $TCDIR $TCDIR/* 2>/dev/null
+  rm -f $TCDIR/*.conf $TCDIR/files.ini 2>/dev/null
+  setprop ctl.restart mi_thermald
+  rm -f $D/thermal_set 2>/dev/null
+  sync_vs0 1   # 回官方表后恢复 VS0 预限, 避免守护还停在 nolimit 的 VS0_EN=0
+  return 0
+}
+
+case "$1" in
+gen) do_gen ;;
+apply) do_apply "$2" ;;
+restore) do_restore ;;
+esac
+exit $?

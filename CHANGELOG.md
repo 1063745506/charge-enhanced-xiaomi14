@@ -46,7 +46,7 @@
 - 修复表变换 `thermal_fcc_override max` 字段索引错位（影响 soft55 限流上限）与空行语义差异
 - `restore_sys()` 同步复位 fake 状态机，消除停用/失据/拔线后的状态残留
 - WebUI「恢复默认」保留 `CORE=rust` 并联动切换对应温控表
-- 新增 11 组 mock sysfs 单测覆盖三档设计边界、探针防抖、表切换、低温、VS0、配置校验与格式
+- 11 组 mock sysfs 单测覆盖三档设计边界、探针防抖、表切换、低温、VS0、配置校验与格式
 
 **优化**
 - 每轮一次 `date` 缓存、信号可中断睡眠 500ms 步进、清理冗余 trait 方法、收紧进程匹配、DPMS/日志滚动与 shell 对齐
@@ -54,8 +54,8 @@
 ## v3.9.7（versionCode 58，2026-12-22）
 
 **架构升级（相对 v3.6.9）**
-- 三套引擎温控表由 `thermal.sh` 统一管理（stock 原厂48℃断 / soft55 55℃保护 / nolimit 不管温度），`bin/eclipse` 加解密工具来自 Eclipse-Thermal，性能段（CPU/GPU/NPU）全部原样；与充电预设一键联动
-- `fake_temp` 假温度机制：极限快充全程 `fake_temp=33` + `thermal_remove=1` 绕过固件 48℃ 断充闸与 chg-only SIC 钳流，按设计不管温度一直充；均衡档 47℃ 起抢救、真实 55℃ 撤线；护电池档从不启用并使用原厂表
+- 三套引擎温控表由 `thermal.sh` 统一管理（`stock` 原厂48℃断 / `soft55` 55℃保护 / `nolimit` 不管温度），`bin/eclipse` 加解密工具来自 Eclipse-Thermal，性能段（CPU/GPU/NPU）全部保持原样；与充电预设一键联动
+- `fake_temp` 假温度机制：极限快充全程 `fake_temp=33` + `thermal_remove=1` 绕过固件 48℃ 断充闸与 chg-only SIC 钳流，按设计不管温度一直充；均衡档 47℃ 起抢救、真实 55℃ 撤线交还保护；护电池档从不启用并使用原厂表
 - VS0 体感温度预限：逼近断充线前 2℃ 起逐级收流（nolimit 档自动关闭）；低温保护 `L0_T` / `COLD_C` 防析锂
 - 配置迁移到 `data/config`，OTA 升级不再覆盖用户设置；在线更新保持可用
 
