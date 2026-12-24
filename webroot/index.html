@@ -799,12 +799,30 @@
     $('stSub').textContent=info.desc;
     $('dot').className='sdot '+info.dot;
     var eta=info.eta;
-    if(chg && info.dot==='green'){
-      var rt=+S.RT||0;
-      if((S.STATE||S.HSTATE)==='taper') eta='高电量缓冲';
-      else if(soc>=100) eta='已充满';
-      // remaining_time 单位是秒(实测 85% 时 rt≈434), 必须 /60 转分钟后才能传给 fmtEta
-      else if(rt>0&&rt<7200) eta='约 '+fmtEta(rt/60)+' 充满';
+    if(!chg) S._etaCur=0; // 拔线即清平滑电流, 避免下次插线沿用旧值
+    if(chg && soc<100){
+      var stNow=(S.STATE||S.HSTATE||'');
+      // 保护态保留状态文案(高电量缓冲/过热/低温/控温慢充), 不覆盖
+      var protect=(stNow==='taper'||stNow==='extreme'||stNow==='cold'||stNow==='veryhot'||stNow==='hot'||t>=lex);
+      if(!protect){
+        // 以实测电池电流 + 剩余容量本地估算为主:
+        // ADSP remaining_time 拔线不清零(残留旧值), 且受 fake_temp=33 与 SOC_TAPER 钳流影响会偏乐观
+        var mins=0, full=+S.BFULL||0;
+        if(full>0){
+          var cur=Math.abs(+S.CUR||0);
+          S._etaCur=S._etaCur?(S._etaCur*0.65+cur*0.35):cur;
+          var eff=S._etaCur;
+          var taper=+CFG.SOC_TAPER||0, taperC=+CFG.SOC_TAPER_CCC||0;
+          if(taper>0&&soc>=taper&&taperC>200000&&eff>taperC) eff=taperC;
+          if(eff>200000) mins=full*(100-soc)/100/eff*60;
+        }
+        if(!(mins>0)){
+          // 本地数据不足时兜底读 ADSP remaining_time(秒)
+          var rt=+S.RT||0;
+          if(rt>=1&&rt<=86400) mins=rt/60;
+        }
+        if(mins>0) eta='约 '+fmtEta(mins)+' 充满';
+      }
     }
     $('eta').textContent=eta;
   }
