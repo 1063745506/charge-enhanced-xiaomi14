@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v4.0.7 卸载: 还原守护层节点 + 清掉本模块写入的温控表(回官方)
+# 充电增强 v4.0.8 卸载: 还原守护层节点 + 清掉本模块写入的温控表(回官方)
 M=/data/adb/modules/charge-enhanced
 ce_pids() {
   pidof ce-daemon 2>/dev/null

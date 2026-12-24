@@ -1,10 +1,10 @@
-# 充电增强（小米14 专用）v4.0.7
+# 充电增强（小米14 专用）v4.0.8
 
 KernelSU 模块，解决小米14（houji / 23127PN0CC / 骁龙8 Gen3 / HyperOS）亮屏充电慢的问题，保留温度保护。
 
 ## 特性
 
-- **Rust 守护（v4.0.7）**：`bin/ce-daemon` 静态编译替代原 sh 守护与表管理，行为与 v3.9.7 等价；`data/config` 的 `CORE=rust|sh` 可一键切换，原版 `enhanced.sh` / `thermal.sh.orig` 保留作回退
+- **Rust 守护（v4.0.8）**：`bin/ce-daemon` 静态编译替代原 sh 守护与表管理，行为与 v3.9.7 等价；`data/config` 的 `CORE=rust|sh` 可一键切换，原版 `enhanced.sh` / `thermal.sh.orig` 保留作回退
 - **三套引擎温控表**（2026-12-22）：`thermal.sh` 管理 stock / soft55 / nolimit 三套表并写入 `/data/vendor/thermal/config`（加解密工具 `bin/eclipse` 来自 Eclipse-Thermal，作者 Asphyxia-QAQ/苏疫杆菌），与预设一键联动；守护层负责实时 ccc 档位
 - **实时档位守护**：按温度自动降档 ccc 授权，全档不断充；过热线才走 ccl=16 强限流
 - **高电量缓冲**：到设定电量（默认 90%）后钳流护电池，不断充

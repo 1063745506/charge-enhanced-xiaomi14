@@ -2,6 +2,15 @@
 
 > 机型：小米14（houji / 23127PN0CC）｜环境：KernelSU
 
+## v4.0.8（versionCode 67，2026-12-25）
+
+**WebUI 预计充满改口径 + 打包/仓库修复**
+- 移除「预计多久充满」：CV 段电流指数衰减 + 守护随温度动态降档，且 ADSP `remaining_time` 与 `time_to_full_now` 同源（`qti_battery_charger.c:2081`），在 `fake_temp=33` 下均失真，任何单点外推都会误导；概览改显示确定可算的「已充 X 分 · +Y%」（来自 `.sess_cur` 起始时间/起始 SOC 与当前 SOC）
+- `.gitattributes` 补 `config` / `config.default` / `*.orig` 的 `eol=lf`，修复 Windows 检出 CRLF 导致从仓库打包时 `thermal.sh.orig` 语法坏、`CORE=rust\r` 匹配失败
+- release zip 内 `META-INF/com/google/android/update-binary` 权限恢复 `0755`（Recovery 刷入需要）
+- 清理 `ce-daemon` 二进制内的旧模块名路径残留
+- 手机 `data/config` 注释同步至 v4.0.8（参数未变）
+
 ## v4.0.7（versionCode 66，2026-12-24）
 
 **全面审计修复**

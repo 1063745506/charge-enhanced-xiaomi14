@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 充电增强 v4.0.7 开机启动: 按 CORE 拉起守护 + 引擎温控表自愈
+# 充电增强 v4.0.8 开机启动: 按 CORE 拉起守护 + 引擎温控表自愈
 MODDIR=${0%/*}
 M=/data/adb/modules/charge-enhanced
 D=$M/data
