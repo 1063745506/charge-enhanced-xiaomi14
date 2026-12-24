@@ -2,6 +2,9 @@
 # 注意: *.conf 是加密二进制表, 绝不能当文本处理, 否则 git 会做 CRLF 转换破坏数据
 * text=auto
 *.sh text eol=lf
+*.orig text eol=lf
+config text eol=lf
+config.default text eol=lf
 module.prop text eol=lf
 update.json text eol=lf
 CHANGELOG.md text eol=lf
